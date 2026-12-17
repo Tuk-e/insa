@@ -15,6 +15,7 @@ import Guias from './pages/Guias'
 import Piezas from './pages/Piezas'
 import PiezaFicha from './pages/PiezaFicha'
 import Reportes from './pages/Reportes'
+import Presupuestador from './pages/Presupuestador'
 import Configuracion from './pages/Configuracion'
 import Personal from './pages/Personal'
 import Vales from './pages/Vales'
@@ -33,6 +34,7 @@ const MENU = [
   ['/guias', 'Guías de transporte'],
   ['/equipos', 'Vehículos y equipos'],
   ['/piezas', 'Piezas y QR'],
+  ['/presupuestador', 'Presupuestador'],
   ['/reportes', 'Reportes'],
   ['/config', 'Configuración'],
 ]
@@ -91,6 +93,7 @@ export default function App() {
           <Route path="/guias" element={<Guias />} />
           <Route path="/piezas" element={<Piezas />} />
           <Route path="/pieza/:codigo" element={<PiezaFicha />} />
+          <Route path="/presupuestador" element={<Presupuestador />} />
           <Route path="/reportes" element={<Reportes />} />
           <Route path="/config" element={<Configuracion />} />
           <Route path="/personal" element={<Personal />} />
