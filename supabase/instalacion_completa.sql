@@ -927,18 +927,15 @@ select d::date, round(1380 + (d::date - date '2026-09-01') * 0.9, 2)
 from generate_series(date '2026-09-01', date '2026-12-17', interval '1 day') d
 where extract(isodow from d) < 6;
 
-insert into insa.clientes (razon_social) values ('L y H Ingeniería'), ('Satyl'), ('De Vito');
+insert into insa.clientes (razon_social) values ('L y H Ingeniería'), ('Satyl');
 
 insert into insa.obras (codigo, nombre, cliente_id, localidad, provincia, km_desde_planta, requiere_cot, estado,
                         moneda_contrato, monto_contrato, tc_contrato, kg_previstos, m2_cubiertos, fecha_inicio, fecha_fin_prevista, notas) values
-  ('BER', 'Galpón Berisso', 1, 'Berisso', 'Buenos Aires', 290, true, 'en_curso',
+  ('BER', 'Galpón Berisso (De Vito)', 1, 'Berisso', 'Buenos Aires', 290, true, 'en_curso',
    'USD', 410000, null, 86000, 2400, '2026-10-05', '2027-02-26',
-   'Planos del cliente en AutoCAD 2023: marcas C1–C13, V1–V12, CL1, CL2, T1, T2, sin perfiles ni kg.'),
+   'Obra conocida también como De Vito. Planos del cliente en AutoCAD 2023: marcas C1–C13, V1–V12, CL1, CL2, T1, T2, sin perfiles ni kg.'),
   ('ZAR', 'Nave Zárate', 2, 'Zárate', 'Buenos Aires', 150, true, 'en_curso',
-   'USD', 255000, null, 52000, 1500, '2026-10-26', '2027-01-29', null),
-  ('DVT', 'Obra De Vito', 3, 'A confirmar', 'A confirmar', null, true, 'adjudicada',
-   'ARS', 340000000, 1450, 60000, 1800, '2026-12-14', '2027-04-16',
-   'Contrato en pesos con fórmula de ajuste (a cargar). Ubicación a confirmar.');
+   'USD', 255000, null, 52000, 1500, '2026-10-26', '2027-01-29', null);
 
 -- Presupuesto base por rubro
 insert into insa.presupuesto_items (obra_id, rubro, moneda, monto, tc, fecha, descripcion)
@@ -954,13 +951,6 @@ join (values
   ('ZAR','indirectos',10000,null)
 ) r(cod, rubro, monto, descr) on r.cod = o.codigo;
 
-insert into insa.presupuesto_items (obra_id, rubro, moneda, monto, fecha, descripcion)
-select o.id, r.rubro::insa.rubro_costo, 'ARS', r.monto, '2026-12-01', null
-from insa.obras o join (values
-  ('acero', 128000000), ('fabricacion', 55000000), ('montaje', 48000000), ('fundaciones', 21000000),
-  ('cerramientos', 30000000), ('fletes', 7000000), ('gastos_obra', 5000000), ('indirectos', 14000000)
-) r(rubro, monto) on o.codigo = 'DVT';
-
 -- Plan por etapas (peso = incidencia en el avance)
 insert into insa.obra_etapas (obra_id, orden, etapa, peso, fecha_inicio_plan, fecha_fin_plan, avance_real)
 select o.id, e.orden, e.etapa, e.peso, e.ini::date, e.fin::date, e.avance
@@ -975,12 +965,7 @@ from insa.obras o join (values
   ('ZAR',2,'Compra de acero',10,'2026-11-02','2026-11-20',100),
   ('ZAR',3,'Fabricación',35,'2026-11-16','2026-12-24',85),
   ('ZAR',4,'Montaje de estructura',35,'2026-12-01','2027-01-15',30),
-  ('ZAR',5,'Cerramientos',15,'2027-01-04','2027-01-29',0),
-  ('DVT',1,'Ingeniería y planos de taller',5,'2026-12-14','2027-01-08',20),
-  ('DVT',2,'Compra de acero',10,'2026-12-21','2027-01-22',0),
-  ('DVT',3,'Fabricación',35,'2027-01-11','2027-03-05',0),
-  ('DVT',4,'Montaje de estructura',35,'2027-02-15','2027-04-02',0),
-  ('DVT',5,'Cerramientos',15,'2027-03-22','2027-04-16',0)
+  ('ZAR',5,'Cerramientos',15,'2027-01-04','2027-01-29',0)
 ) e(cod, orden, etapa, peso, ini, fin, avance) on e.cod = o.codigo;
 
 -- Costos cargados a mano: acero comprado, planta, cerramientos, grúa
@@ -1098,8 +1083,7 @@ from insa.obras o join (values
   ('OT-0005','BER','Correas y arriostramientos','taller','bloqueado',13000,'2027-01-15','Falta definición del cliente sobre pendiente de techo'),
   ('OT-0006','ZAR','Columnas y vigas sector 1–2','taller','entregado_montaje',22000,'2026-12-05',null),
   ('OT-0007','ZAR','Columnas y vigas sector 3–4','taller','en_control',21000,'2026-12-18',null),
-  ('OT-0008','ZAR','Correas y cerramiento lateral','taller','aprobado',9000,'2027-01-05',null),
-  ('OT-0009','DVT','Planos de taller y listado de piezas','tecnica','pendiente_aprobacion',null,'2027-01-08',null)
+  ('OT-0008','ZAR','Correas y cerramiento lateral','taller','aprobado',9000,'2027-01-05',null)
 ) m(num, cod, descr, area, estado, kg, fecha, motivo) on m.cod = o.codigo;
 
 -- Depósitos
