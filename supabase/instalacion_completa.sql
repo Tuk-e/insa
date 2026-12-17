@@ -897,6 +897,354 @@ create policy demo_autenticados on insa.pieza_historial for all to authenticated
 grant select, insert, update, delete on insa.piezas, insa.pieza_historial to authenticated;
 grant select on insa.v_piezas_obra, insa.v_preliquidacion, insa.v_alertas_convenio, insa.v_estado_obras to authenticated;
 
+-- ===== migrations/20261217000004_fase0_vales_entregas_fotos.sql =====
+-- INSA · Fase 0 · Vales de producción, entregas de mercadería y fotos de comprobantes
+-- Sigue sin tocar nada fuera del esquema insa, salvo el bucket de Storage "insa" (nuevo y propio).
+
+-- ─────────────────────────── Vales de producción (FA-02, FA-03, FA-08) ───────────────────────────
+-- Un vale registra, contra una orden: el material que salió de planta (planchas, perfiles, consumibles),
+-- las horas de taller y las piezas que quedaron terminadas. Imputa acero y fabricación a la obra.
+create sequence insa.vale_numero_seq start 1;
+
+create table insa.vales_produccion (
+  id bigint generated always as identity primary key,
+  numero int not null unique default nextval('insa.vale_numero_seq'),
+  fecha date not null default current_date,
+  orden_id bigint not null references insa.ordenes (id),
+  responsable text,
+  horas_taller numeric(8,1) not null default 0 check (horas_taller >= 0),
+  costo_hora_taller numeric(12,2) not null default 0 check (costo_hora_taller >= 0),
+  observaciones text,
+  anulado boolean not null default false,
+  cargado_por uuid references insa.perfiles (id) default auth.uid(),
+  creado_en timestamptz not null default now()
+);
+
+create table insa.vale_materiales (
+  id bigint generated always as identity primary key,
+  vale_id bigint not null references insa.vales_produccion (id) on delete cascade,
+  descripcion text not null,             -- "Plancha 12,7 mm F-24", "Electrodos 7018"
+  cantidad numeric(12,2) not null check (cantidad > 0),
+  unidad text not null default 'kg',
+  kg numeric(12,1) not null default 0 check (kg >= 0),
+  costo_unitario numeric(14,2) not null default 0 check (costo_unitario >= 0),  -- por unidad
+  es_acero boolean not null default true  -- acero va al rubro acero; consumibles a fabricación
+);
+
+alter table insa.piezas add column vale_id bigint references insa.vales_produccion (id);
+
+insert into insa.parametros (clave, valor, descripcion) values
+  ('costo_hora_taller', 0, 'Costo hora de taller con cargas ($/h). Se propone al cargar un vale de producción')
+on conflict (clave) do nothing;
+
+create trigger vales_audit after insert or update or delete on insa.vales_produccion
+  for each row execute function insa.auditar();
+create trigger vale_mat_audit after insert or update or delete on insa.vale_materiales
+  for each row execute function insa.auditar();
+
+create or replace view insa.v_vales with (security_invoker = true) as
+select v.*, o.numero as orden_numero, o.descripcion as orden_descripcion, o.obra_id, ob.codigo as obra_codigo,
+       coalesce((select sum(kg) from insa.vale_materiales m where m.vale_id = v.id and m.es_acero), 0) as kg_acero,
+       coalesce((select sum(cantidad * costo_unitario) from insa.vale_materiales m where m.vale_id = v.id and m.es_acero), 0) as costo_acero,
+       coalesce((select sum(cantidad * costo_unitario) from insa.vale_materiales m where m.vale_id = v.id and not m.es_acero), 0) as costo_consumibles,
+       round(v.horas_taller * v.costo_hora_taller, 2) as costo_mano_obra,
+       (select count(*) from insa.piezas p where p.vale_id = v.id) as piezas,
+       coalesce((select sum(coalesce(kg_reales, kg_teoricos)) from insa.piezas p where p.vale_id = v.id), 0) as kg_piezas
+from insa.vales_produccion v
+join insa.ordenes o on o.id = v.orden_id
+join insa.obras ob on ob.id = o.obra_id;
+
+-- ─────────────────────────── Entregas de mercadería ───────────────────────────
+-- El remito interno es también la entrega de mercadería: a la obra o a una persona
+-- (líder, capataz, chofer) que firma la recepción.
+alter table insa.remitos add column destinatario text;
+
+-- ─────────────────────────── Fotos de comprobantes ───────────────────────────
+alter table insa.caja_movimientos add column foto text;   -- ruta en el bucket "insa"
+alter table insa.costos_obra add column foto text;
+alter table insa.partes add column fotos text[] not null default '{}';
+
+-- ─────────────────────────── Costos reales: suma los vales ───────────────────────────
+create or replace view insa.v_costos_reales with (security_invoker = true) as
+with base as (
+  select obra_id, fecha, 'montaje'::insa.rubro_costo as rubro, 'Parte diario' as origen,
+         'Mano de obra en obra (' || presentes || ' presentes)' as descripcion,
+         costo_mo - costo_perdidas as monto_ars
+    from insa.v_parte_costos where costo_mo > 0
+  union all
+  select obra_id, fecha, 'improductivo', 'Parte diario',
+         'Horas improductivas (' || hh_perdidas || ' HH)', costo_perdidas
+    from insa.v_parte_costos where costo_perdidas > 0
+  union all
+  select m.obra_id, m.fecha, 'gastos_obra', 'Rendición',
+         coalesce(m.rubro, 'Gasto') || ': ' || coalesce(m.descripcion, '') || ' (' || e.nombre || ')', m.monto
+    from insa.caja_movimientos m
+    join insa.cajas c on c.id = m.caja_id
+    join insa.empleados e on e.id = c.empleado_id
+   where m.tipo = 'gasto' and m.estado = 'aprobado'
+  union all
+  select obra_id, fecha, 'fletes', 'Guía de transporte',
+         'Guía N° ' || numero || coalesce(' · ' || patente, ' · flete contratado'), costo_viaje
+    from insa.v_guias where costo_viaje > 0
+  union all
+  select obra_id, fecha, rubro, 'Carga manual', descripcion, insa.a_ars(monto, moneda, tc, fecha)
+    from insa.costos_obra where not anulado
+  union all
+  select obra_id, fecha, 'acero', 'Vale de producción',
+         'Vale N° ' || numero || ' · ' || orden_numero || ' · ' || kg_acero || ' kg', costo_acero
+    from insa.v_vales where not anulado and costo_acero > 0
+  union all
+  select obra_id, fecha, 'fabricacion', 'Vale de producción',
+         'Vale N° ' || numero || ' · ' || orden_numero || ' · ' || horas_taller || ' h taller y consumibles',
+         costo_mano_obra + costo_consumibles
+    from insa.v_vales where not anulado and costo_mano_obra + costo_consumibles > 0
+)
+select b.*, round(b.monto_ars / nullif(insa.tc_a_fecha(b.fecha), 0), 2) as monto_usd
+from base b;
+
+-- ─────────────────────────── Permisos ───────────────────────────
+alter table insa.vales_produccion enable row level security;
+alter table insa.vale_materiales enable row level security;
+create policy demo_autenticados on insa.vales_produccion for all to authenticated using (insa.es_usuario()) with check (insa.es_usuario());
+create policy demo_autenticados on insa.vale_materiales for all to authenticated using (insa.es_usuario()) with check (insa.es_usuario());
+grant select, insert, update, delete on insa.vales_produccion, insa.vale_materiales to authenticated;
+grant usage on sequence insa.vale_numero_seq to authenticated;
+grant select on insa.v_vales, insa.v_costos_reales to authenticated;
+
+-- Bucket privado "insa" para fotos de comprobantes, partes y montaje. Solo usuarios de INSA.
+insert into storage.buckets (id, name, public) values ('insa', 'insa', false) on conflict (id) do nothing;
+create policy insa_fotos_lectura on storage.objects for select to authenticated
+  using (bucket_id = 'insa' and insa.es_usuario());
+create policy insa_fotos_carga on storage.objects for insert to authenticated
+  with check (bucket_id = 'insa' and insa.es_usuario());
+
+-- ===== migrations/20261217000005_fase0_stock_equipos.sql =====
+-- INSA · Fase 0 · Stock por depósito, vehículos y equipos con ubicación, agenda de reservas
+
+-- ─────────────────────────── Catálogo y movimientos de stock (ST-01, ST-02, ST-03, ST-07) ───────────────────────────
+create type insa.familia_material as enum ('chapa', 'perfil', 'bulon', 'consumible', 'pintura', 'cerramiento', 'otro');
+create type insa.tipo_mov_stock as enum ('ingreso', 'transferencia', 'consumo', 'ajuste');
+
+create table insa.materiales (
+  id bigint generated always as identity primary key,
+  codigo text not null unique,
+  descripcion text not null,
+  familia insa.familia_material not null,
+  unidad text not null default 'kg',
+  kg_por_unidad numeric(12,3),           -- para pasar unidades a kg (por ejemplo, una plancha)
+  calidad text,                          -- F-24, F-36…
+  stock_minimo numeric(12,2),
+  activo boolean not null default true
+);
+
+alter table insa.depositos add column responsable text;
+
+create table insa.stock_movimientos (
+  id bigint generated always as identity primary key,
+  fecha date not null default current_date,
+  tipo insa.tipo_mov_stock not null,
+  material_id bigint not null references insa.materiales (id),
+  origen_id bigint references insa.depositos (id),
+  destino_id bigint references insa.depositos (id),
+  cantidad numeric(14,3) not null check (cantidad <> 0),
+  costo_unitario numeric(14,2),          -- obligatorio en ingresos: base del costo promedio
+  obra_id bigint references insa.obras (id),  -- obra a la que se imputa (ingreso directo o consumo)
+  referencia text,                       -- remito del proveedor, vale, OC…
+  vale_id bigint references insa.vales_produccion (id) on delete cascade,
+  cargado_por uuid references insa.perfiles (id) default auth.uid(),
+  creado_en timestamptz not null default now(),
+  check (tipo <> 'ingreso' or (destino_id is not null and origen_id is null and costo_unitario is not null and cantidad > 0)),
+  check (tipo <> 'transferencia' or (origen_id is not null and destino_id is not null and origen_id <> destino_id and cantidad > 0)),
+  check (tipo <> 'consumo' or (origen_id is not null and destino_id is null and cantidad > 0)),
+  check (tipo <> 'ajuste' or (coalesce(origen_id, destino_id) is not null))
+);
+create index on insa.stock_movimientos (material_id);
+
+-- Stock por depósito y material, valorizado a costo promedio ponderado de los ingresos
+create or replace view insa.v_stock with (security_invoker = true) as
+with mov as (
+  select destino_id as deposito_id, material_id, cantidad from insa.stock_movimientos where destino_id is not null and tipo <> 'ajuste'
+  union all
+  select origen_id, material_id, -cantidad from insa.stock_movimientos where origen_id is not null and tipo <> 'ajuste'
+  union all
+  select coalesce(destino_id, origen_id), material_id, cantidad from insa.stock_movimientos where tipo = 'ajuste'
+),
+prom as (
+  select material_id, sum(cantidad * costo_unitario) / nullif(sum(cantidad), 0) as costo_promedio
+    from insa.stock_movimientos where tipo = 'ingreso' group by material_id
+)
+select d.id as deposito_id, d.nombre as deposito, d.tipo as tipo_deposito,
+       m.id as material_id, m.codigo, m.descripcion, m.familia, m.unidad, m.calidad, m.stock_minimo,
+       sum(mov.cantidad) as cantidad,
+       round(sum(mov.cantidad) * coalesce(m.kg_por_unidad, case when m.unidad = 'kg' then 1 end), 1) as kg,
+       round(p.costo_promedio, 2) as costo_promedio,
+       round(sum(mov.cantidad) * p.costo_promedio, 2) as valor
+from mov
+join insa.depositos d on d.id = mov.deposito_id
+join insa.materiales m on m.id = mov.material_id
+left join prom p on p.material_id = m.id
+group by d.id, d.nombre, d.tipo, m.id, m.codigo, m.descripcion, m.familia, m.unidad, m.calidad, m.stock_minimo, m.kg_por_unidad, p.costo_promedio
+having sum(mov.cantidad) <> 0;
+
+-- No se puede sacar de un depósito más de lo que tiene
+create or replace function insa.validar_stock() returns trigger language plpgsql as $$
+declare disponible numeric;
+begin
+  if new.origen_id is not null and new.tipo in ('transferencia', 'consumo') then
+    select coalesce(sum(cantidad), 0) into disponible from insa.v_stock
+     where deposito_id = new.origen_id and material_id = new.material_id;
+    if disponible < new.cantidad then
+      raise exception 'Stock insuficiente: hay % y se quieren sacar %', disponible, new.cantidad;
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger stock_valida before insert on insa.stock_movimientos for each row execute function insa.validar_stock();
+create trigger stock_audit after insert or update or delete on insa.stock_movimientos for each row execute function insa.auditar();
+create trigger materiales_audit after insert or update or delete on insa.materiales for each row execute function insa.auditar();
+
+-- El vale de producción puede tomar material del catálogo: descuenta el stock de planta
+alter table insa.vale_materiales add column material_id bigint references insa.materiales (id);
+
+create or replace function insa.vale_consume_stock() returns trigger language plpgsql as $$
+declare v_planta bigint; v_obra bigint; v_fecha date; v_num int;
+begin
+  if new.material_id is null then return new; end if;
+  select id into v_planta from insa.depositos where tipo = 'planta' order by id limit 1;
+  select o.obra_id, v.fecha, v.numero into v_obra, v_fecha, v_num
+    from insa.vales_produccion v join insa.ordenes o on o.id = v.orden_id where v.id = new.vale_id;
+  insert into insa.stock_movimientos (fecha, tipo, material_id, origen_id, cantidad, obra_id, referencia, vale_id)
+  values (v_fecha, 'consumo', new.material_id, v_planta, new.cantidad, v_obra, 'Vale de producción N° ' || v_num, new.vale_id);
+  return new;
+end $$;
+create trigger vale_mat_stock after insert on insa.vale_materiales for each row execute function insa.vale_consume_stock();
+
+-- ─────────────────────────── Vehículos y equipos con ubicación (APP-09, ST-10) ───────────────────────────
+create type insa.tipo_equipo as enum ('vehiculo', 'elevador', 'manipulador', 'grua', 'generador', 'soldadora', 'otro');
+
+alter table insa.vehiculos add column ubicacion_obra_id bigint references insa.obras (id);
+alter table insa.vehiculos add column ubicacion text;
+
+create table insa.equipos (
+  id bigint generated always as identity primary key,
+  codigo text not null unique,
+  descripcion text not null,
+  tipo insa.tipo_equipo not null,
+  propio boolean not null default true,
+  proveedor text,                        -- si es alquilado
+  costo_diario numeric(14,2),            -- para imputar a la obra en fases siguientes
+  ubicacion_obra_id bigint references insa.obras (id),
+  ubicacion text,                        -- "Planta", "Taller del proveedor"…
+  activo boolean not null default true
+);
+create trigger equipos_audit after insert or update or delete on insa.equipos for each row execute function insa.auditar();
+
+-- Agenda: reservas de vehículos o equipos por obra
+create table insa.reservas (
+  id bigint generated always as identity primary key,
+  vehiculo_id bigint references insa.vehiculos (id),
+  equipo_id bigint references insa.equipos (id),
+  obra_id bigint references insa.obras (id),
+  desde date not null,
+  hasta date not null,
+  nota text,
+  cargado_por uuid references insa.perfiles (id) default auth.uid(),
+  creado_en timestamptz not null default now(),
+  check (num_nonnulls(vehiculo_id, equipo_id) = 1),
+  check (hasta >= desde)
+);
+
+-- Un recurso no puede estar reservado dos veces en las mismas fechas
+create or replace function insa.validar_reserva() returns trigger language plpgsql as $$
+declare choque record;
+begin
+  select r.desde, r.hasta, o.codigo into choque
+    from insa.reservas r left join insa.obras o on o.id = r.obra_id
+   where r.id is distinct from new.id
+     and (r.vehiculo_id = new.vehiculo_id or r.equipo_id = new.equipo_id)
+     and r.desde <= new.hasta and new.desde <= r.hasta
+   limit 1;
+  if found then
+    raise exception 'Ya está reservado del % al % (%)', to_char(choque.desde, 'DD/MM'), to_char(choque.hasta, 'DD/MM'), coalesce(choque.codigo, 'sin obra');
+  end if;
+  return new;
+end $$;
+create trigger reservas_valida before insert or update on insa.reservas for each row execute function insa.validar_reserva();
+create trigger reservas_audit after insert or update or delete on insa.reservas for each row execute function insa.auditar();
+
+-- ─────────────────────────── Costos reales: suma el material enviado a obra ───────────────────────────
+-- Lo que entra o se transfiere a un depósito de obra se imputa a esa obra al costo promedio.
+-- El consumo en planta ya entra por el vale de producción: no se cuenta dos veces.
+create or replace view insa.v_costos_reales with (security_invoker = true) as
+with base as (
+  select obra_id, fecha, 'montaje'::insa.rubro_costo as rubro, 'Parte diario' as origen,
+         'Mano de obra en obra (' || presentes || ' presentes)' as descripcion,
+         costo_mo - costo_perdidas as monto_ars
+    from insa.v_parte_costos where costo_mo > 0
+  union all
+  select obra_id, fecha, 'improductivo', 'Parte diario',
+         'Horas improductivas (' || hh_perdidas || ' HH)', costo_perdidas
+    from insa.v_parte_costos where costo_perdidas > 0
+  union all
+  select m.obra_id, m.fecha, 'gastos_obra', 'Rendición',
+         coalesce(m.rubro, 'Gasto') || ': ' || coalesce(m.descripcion, '') || ' (' || e.nombre || ')', m.monto
+    from insa.caja_movimientos m
+    join insa.cajas c on c.id = m.caja_id
+    join insa.empleados e on e.id = c.empleado_id
+   where m.tipo = 'gasto' and m.estado = 'aprobado'
+  union all
+  select obra_id, fecha, 'fletes', 'Guía de transporte',
+         'Guía N° ' || numero || coalesce(' · ' || patente, ' · flete contratado'), costo_viaje
+    from insa.v_guias where costo_viaje > 0
+  union all
+  select obra_id, fecha, rubro, 'Carga manual', descripcion, insa.a_ars(monto, moneda, tc, fecha)
+    from insa.costos_obra where not anulado
+  union all
+  select obra_id, fecha, 'acero', 'Vale de producción',
+         'Vale N° ' || numero || ' · ' || orden_numero || ' · ' || kg_acero || ' kg', costo_acero
+    from insa.v_vales where not anulado and costo_acero > 0
+  union all
+  select obra_id, fecha, 'fabricacion', 'Vale de producción',
+         'Vale N° ' || numero || ' · ' || orden_numero || ' · ' || horas_taller || ' h taller y consumibles',
+         costo_mano_obra + costo_consumibles
+    from insa.v_vales where not anulado and costo_mano_obra + costo_consumibles > 0
+  union all
+  select d.obra_id, s.fecha,
+         case when m.familia in ('chapa', 'perfil') then 'acero' when m.familia = 'cerramiento' then 'cerramientos' else 'otros' end::insa.rubro_costo,
+         'Material a obra',
+         m.descripcion || ' × ' || (s.cantidad::float8)::text || ' ' || m.unidad || coalesce(' (' || s.referencia || ')', ''),
+         s.cantidad * coalesce(s.costo_unitario, (select sum(i.cantidad * i.costo_unitario) / nullif(sum(i.cantidad), 0)
+                                                   from insa.stock_movimientos i where i.tipo = 'ingreso' and i.material_id = s.material_id))
+    from insa.stock_movimientos s
+    join insa.depositos d on d.id = s.destino_id and d.tipo = 'obra'
+    join insa.materiales m on m.id = s.material_id
+   where s.tipo in ('ingreso', 'transferencia')
+  union all
+  select s.obra_id, s.fecha,
+         case when m.familia in ('chapa', 'perfil') then 'acero' when m.familia = 'cerramiento' then 'cerramientos' else 'otros' end::insa.rubro_costo,
+         'Consumo de stock',
+         m.descripcion || ' × ' || (s.cantidad::float8)::text || ' ' || m.unidad || coalesce(' (' || s.referencia || ')', ''),
+         s.cantidad * (select sum(i.cantidad * i.costo_unitario) / nullif(sum(i.cantidad), 0)
+                         from insa.stock_movimientos i where i.tipo = 'ingreso' and i.material_id = s.material_id)
+    from insa.stock_movimientos s
+    join insa.materiales m on m.id = s.material_id
+   where s.tipo = 'consumo' and s.vale_id is null and s.obra_id is not null
+)
+select b.*, round(b.monto_ars / nullif(insa.tc_a_fecha(b.fecha), 0), 2) as monto_usd
+from base b;
+
+-- ─────────────────────────── Permisos ───────────────────────────
+do $$
+declare t text;
+begin
+  foreach t in array array['materiales', 'stock_movimientos', 'equipos', 'reservas'] loop
+    execute format('alter table insa.%I enable row level security', t);
+    execute format('create policy demo_autenticados on insa.%I for all to authenticated using (insa.es_usuario()) with check (insa.es_usuario())', t);
+    execute format('grant select, insert, update, delete on insa.%I to authenticated', t);
+  end loop;
+end $$;
+grant select on insa.v_stock to authenticated;
+
 -- ===== seed.sql =====
 -- INSA · Datos de demo (FICTICIOS salvo los datos de la empresa y los nombres de obras y clientes).
 -- Valores hora, tipo de cambio, montos, empleados y partes son inventados para mostrar el sistema:
@@ -905,13 +1253,14 @@ grant select on insa.v_piezas_obra, insa.v_preliquidacion, insa.v_alertas_conven
 
 begin;
 
-truncate insa.piezas, insa.guia_remitos, insa.guias, insa.remito_items, insa.remitos, insa.depositos,
+truncate insa.reservas, insa.equipos, insa.stock_movimientos, insa.materiales, insa.vale_materiales, insa.vales_produccion, insa.piezas, insa.guia_remitos, insa.guias, insa.remito_items, insa.remitos, insa.depositos,
          insa.orden_historial, insa.ordenes, insa.caja_movimientos, insa.cajas, insa.parte_perdidas,
          insa.parte_lineas, insa.partes, insa.empleados, insa.costos_obra, insa.obra_etapas,
          insa.presupuesto_items, insa.obras, insa.clientes, insa.vehiculos, insa.tipos_cambio,
          insa.parametros, insa.empresa, insa.auditoria, insa.pieza_historial restart identity cascade;
 alter sequence insa.remito_numero_seq restart 1;
 alter sequence insa.guia_numero_seq restart 1;
+alter sequence insa.vale_numero_seq restart 1;
 
 insert into insa.empresa values
   (1, 'INTERNACIONAL NAVES S.A.', '30-71722365-5', 'Ruta Nacional 14 km 54,5', 'Gualeguaychú, Entre Ríos');
@@ -919,7 +1268,8 @@ insert into insa.empresa values
 insert into insa.parametros values
   ('cargas_sociales_pct', 45, 'Cargas sociales estimadas sobre jornales (%). Confirmar con el estudio contable'),
   ('fondo_cese_uocra_pct', 12, 'Fondo de cese laboral UOCRA, Ley 22.250 art. 15 (%): 12 el primer año, 8 después. Confirmar vigencia'),
-  ('recargo_hora_extra_pct', 50, 'Recargo de horas extra en días hábiles (%)');
+  ('recargo_hora_extra_pct', 50, 'Recargo de horas extra en días hábiles (%)'),
+  ('costo_hora_taller', 11500, 'Costo hora de taller con cargas ($/h). Se propone al cargar un vale de producción');
 
 -- Tipo de cambio de referencia (FICTICIO: cargar el BNA vendedor real)
 insert into insa.tipos_cambio (fecha, usd_ars)
@@ -1176,5 +1526,100 @@ select o.id, 'S' || s || 'C', n, 'Columna sector ' || s, 'PRS 350×200×6,4/9,5'
        case when s = 1 then 'montada' when s = 2 and n <= 3 then 'montada' when s <= 3 then 'pendiente_montaje' else 'en_fabricacion' end::insa.estado_pieza,
        case when s = 1 or (s = 2 and n <= 3) then date '2026-12-02' + s * 3 + n end
 from insa.obras o, generate_series(1, 4) s, generate_series(1, 6) n where o.codigo = 'ZAR';
+
+
+-- Catálogo de materiales y stock (FICTICIO): planchas por espesor, perfiles y consumibles
+insert into insa.materiales (codigo, descripcion, familia, unidad, kg_por_unidad, calidad, stock_minimo) values
+  ('PL-064', 'Plancha 6,4 mm 1500×6000', 'chapa', 'u', 452.2, 'F-24', 6),
+  ('PL-095', 'Plancha 9,5 mm 1500×6000', 'chapa', 'u', 671.2, 'F-24', 4),
+  ('PL-127', 'Plancha 12,7 mm 1500×6000', 'chapa', 'u', 897.3, 'F-24', 4),
+  ('PL-159', 'Plancha 15,9 mm 1500×6000', 'chapa', 'u', 1123.4, 'F-24', 2),
+  ('REM-CH', 'Remanente de chapa (recortes reutilizables)', 'chapa', 'kg', 1, 'F-24', null),
+  ('UPN-160', 'Perfil UPN 160 × 12 m', 'perfil', 'u', 225.6, 'F-24', 4),
+  ('BUL-M20', 'Bulón A325 M20×60 con tuerca y arandela', 'bulon', 'u', 0.32, 'A325', 500),
+  ('MIG-12', 'Alambre MIG 1,2 mm (rollo 15 kg)', 'consumible', 'u', 15, null, 10),
+  ('GAS-ARC', 'Gas Ar/CO2 (tubo)', 'consumible', 'u', null, null, 4),
+  ('DIS-115', 'Disco de corte 115 mm', 'consumible', 'u', null, null, 50),
+  ('ANT-GR', 'Antióxido gris (lata 20 l)', 'pintura', 'u', null, null, 6);
+
+insert into insa.stock_movimientos (fecha, tipo, material_id, destino_id, cantidad, costo_unitario, referencia)
+select x.fecha::date, 'ingreso', m.id, d.id, x.cant, x.costo, x.ref
+from (values
+  ('2026-12-02','PL-064',14,1198000,'Remito prov. A 0005-00031250','Planta Gualeguaychú'),
+  ('2026-12-02','PL-095',10,1812000,'Remito prov. A 0005-00031250','Planta Gualeguaychú'),
+  ('2026-12-02','PL-127',8,2423000,'Remito prov. A 0005-00031250','Planta Gualeguaychú'),
+  ('2026-12-09','PL-159',3,3033000,'Remito prov. B 0002-00008841','Planta Gualeguaychú'),
+  ('2026-12-01','REM-CH',1850,1350,'Inventario inicial de recortes','Planta Gualeguaychú'),
+  ('2026-12-01','UPN-160',6,610000,'Remito prov. A 0005-00031101','Depósito central'),
+  ('2026-12-01','BUL-M20',1200,1450,'Remito bulonera 0001-00002231','Depósito central'),
+  ('2026-12-01','MIG-12',24,68000,'FC A 0003-00007712','Planta Gualeguaychú'),
+  ('2026-12-01','GAS-ARC',8,54000,'FC A 0007-00001290','Planta Gualeguaychú'),
+  ('2026-12-01','DIS-115',120,3900,'FC B 0002-00004411','Planta Gualeguaychú'),
+  ('2026-12-01','ANT-GR',10,98000,'FC A 0004-00002201','Depósito central')
+) x(fecha, cod, cant, costo, ref, dep)
+join insa.materiales m on m.codigo = x.cod
+join insa.depositos d on d.nombre = x.dep;
+
+-- Bulones y pintura enviados a obra Berisso
+insert into insa.stock_movimientos (fecha, tipo, material_id, origen_id, destino_id, cantidad, referencia)
+select '2026-12-04', 'transferencia', m.id, (select id from insa.depositos where nombre = 'Depósito central'),
+       (select id from insa.depositos where nombre = 'Obra Galpón Berisso (De Vito)'), x.cant, 'Remito interno 000002'
+from (values ('BUL-M20', 400), ('ANT-GR', 3)) x(cod, cant) join insa.materiales m on m.codigo = x.cod;
+
+-- Vales de producción de diciembre (material consumido, horas de taller, piezas terminadas)
+do $$
+declare v bigint;
+begin
+  insert into insa.vales_produccion (fecha, orden_id, responsable, horas_taller, costo_hora_taller, observaciones)
+  values ('2026-12-14', (select id from insa.ordenes where numero = 'OT-0003'), 'Hugo Medina', 96, 11500, 'Vigas V7 y V8')
+  returning id into v;
+  insert into insa.vale_materiales (vale_id, material_id, descripcion, cantidad, unidad, kg, costo_unitario, es_acero) values
+    (v, (select id from insa.materiales where codigo = 'PL-127'), 'Plancha 12,7 mm F-24 (alas)', 3, 'u', 2692, 2423000, true),
+    (v, (select id from insa.materiales where codigo = 'PL-064'), 'Plancha 6,4 mm F-24 (almas)', 4, 'u', 1809, 1198000, true),
+    (v, (select id from insa.materiales where codigo = 'MIG-12'), 'Alambre MIG 1,2 mm', 3, 'u', 0, 68000, false),
+    (v, (select id from insa.materiales where codigo = 'GAS-ARC'), 'Gas mezcla Ar/CO2', 2, 'u', 0, 54000, false);
+  update insa.piezas set vale_id = v, orden_id = (select id from insa.ordenes where numero = 'OT-0003')
+   where codigo in ('BER-V7-01','BER-V7-02','BER-V8-01','BER-V8-02');
+
+  insert into insa.vales_produccion (fecha, orden_id, responsable, horas_taller, costo_hora_taller, observaciones)
+  values ('2026-12-16', (select id from insa.ordenes where numero = 'OT-0007'), 'Sergio Vera', 120, 11500, 'Columnas sector 3')
+  returning id into v;
+  insert into insa.vale_materiales (vale_id, material_id, descripcion, cantidad, unidad, kg, costo_unitario, es_acero) values
+    (v, (select id from insa.materiales where codigo = 'PL-095'), 'Plancha 9,5 mm F-24', 5, 'u', 3356, 1812000, true),
+    (v, (select id from insa.materiales where codigo = 'PL-064'), 'Plancha 6,4 mm F-24', 5, 'u', 2261, 1198000, true),
+    (v, (select id from insa.materiales where codigo = 'DIS-115'), 'Discos de corte 115 mm', 20, 'u', 0, 3900, false);
+  update insa.piezas set vale_id = v where codigo like 'ZAR-S3C-%';
+end $$;
+
+-- Una entrega de mercadería a una persona (consumibles al líder de cuadrilla)
+update insa.remitos set destinatario = 'Ramón Acosta (líder de cuadrilla)'
+ where id = (select min(id) from insa.remitos where obra_id = (select id from insa.obras where codigo = 'BER'));
+
+-- Ubicación de vehículos, equipos y agenda (FICTICIO)
+update insa.vehiculos set ubicacion = 'Planta Gualeguaychú' where patente = 'AE123BC';
+update insa.vehiculos set ubicacion_obra_id = (select id from insa.obras where codigo = 'ZAR') where patente = 'AF456DE';
+update insa.vehiculos set ubicacion_obra_id = (select id from insa.obras where codigo = 'BER') where patente = 'AG789FG';
+
+insert into insa.equipos (codigo, descripcion, tipo, propio, proveedor, costo_diario, ubicacion_obra_id, ubicacion) values
+  ('ELV-01', 'Elevador de personas articulado 16 m', 'elevador', true, null, 95000, (select id from insa.obras where codigo = 'BER'), null),
+  ('ELV-02', 'Elevador de personas tijera 12 m', 'elevador', true, null, 70000, null, 'Planta Gualeguaychú'),
+  ('MAN-01', 'Manipulador telescópico 4 t / 17 m', 'manipulador', true, null, 160000, (select id from insa.obras where codigo = 'ZAR'), null),
+  ('GEN-01', 'Grupo electrógeno 30 kVA', 'generador', true, null, 25000, (select id from insa.obras where codigo = 'BER'), null),
+  ('GRU-30', 'Grúa 30 t con operador', 'grua', false, 'Grúas del Litoral', 1600000, null, 'Proveedor');
+
+insert into insa.reservas (equipo_id, vehiculo_id, obra_id, desde, hasta, nota)
+select e.id, v.id, o.id, x.desde::date, x.hasta::date, x.nota
+from (values
+  ('ELV-01', null, 'BER', '2026-11-23', '2027-01-29', 'Montaje de pórticos'),
+  ('MAN-01', null, 'ZAR', '2026-12-01', '2027-01-15', 'Montaje sectores 1 a 4'),
+  ('ELV-02', null, 'ZAR', '2027-01-04', '2027-01-29', 'Cerramientos'),
+  ('GEN-01', null, 'BER', '2026-11-23', '2027-02-26', null),
+  ('GRU-30', null, 'BER', '2026-12-28', '2027-01-02', 'Izaje vigas V7 a V12'),
+  (null, 'AE123BC', 'BER', '2026-12-21', '2026-12-22', 'Viaje con vigas V7 a V8'),
+  (null, 'AF456DE', 'ZAR', '2026-12-15', '2026-12-19', 'Apoyo en obra con hidrogrúa')
+) x(eq, pat, obra, desde, hasta, nota)
+left join insa.equipos e on e.codigo = x.eq
+left join insa.vehiculos v on v.patente = x.pat
+join insa.obras o on o.codigo = x.obra;
 
 commit;

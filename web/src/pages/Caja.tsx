@@ -4,6 +4,8 @@ import { useCarga } from '../lib/hooks'
 import { useAuth } from '../lib/auth'
 import { ars, et, exportarCSV, fecha, hoy } from '../lib/format'
 import { Aviso, Cargando, Estado, Kpi, Seccion } from '../components/ui'
+import { CampoFoto, LinkFoto } from '../components/Foto'
+import { subirFoto } from '../lib/fotos'
 
 const RUBROS_GASTO = ['Combustible', 'Comida', 'Alojamiento', 'Ferretería', 'Peajes', 'Movilidad', 'Otros']
 
@@ -86,7 +88,7 @@ export default function Caja() {
                   <td>{m.obras?.codigo ?? '—'}</td>
                   <td>{m.rubro ?? '—'}</td>
                   <td>{m.descripcion}{m.motivo_rechazo && <div className="rojo small">Rechazado: {m.motivo_rechazo}</div>}</td>
-                  <td className="small">{m.comprobante ?? '—'}</td>
+                  <td className="small">{m.comprobante ?? '—'} <LinkFoto ruta={m.foto} /></td>
                   <td className={`num ${m.tipo === 'entrega' ? 'verde' : ''}`}>{m.tipo === 'entrega' ? '+' : '−'} {ars(m.monto)}</td>
                   <td><Estado v={m.estado} /></td>
                   <td className="nowrap">
@@ -103,7 +105,7 @@ export default function Caja() {
           </table>
         </Seccion>
       )}
-      <Aviso>Sin señal en obra, el líder manda la foto del comprobante por WhatsApp y Coordinación la carga a su nombre con la fecha real del gasto. Las fotos se adjuntan en la siguiente versión (hoy se registra el número de comprobante).</Aviso>
+      <Aviso>Sin señal en obra, el líder manda la foto del comprobante por WhatsApp y Coordinación la carga a su nombre con la fecha real del gasto. Desde el celular, el botón de foto abre la cámara.</Aviso>
     </>
   )
 }
@@ -111,13 +113,17 @@ export default function Caja() {
 function FormMov({ tipo, cajaId, obras, onListo }: { tipo: 'gasto' | 'entrega'; cajaId: number; obras: any[]; onListo: () => void }) {
   const [f, setF] = useState<any>({ caja_id: cajaId, tipo, fecha: hoy(), rubro: tipo === 'gasto' ? 'Combustible' : null })
   const [err, setErr] = useState<string | null>(null)
+  const [foto, setFoto] = useState<File | null>(null)
+  const [enviando, setEnviando] = useState(false)
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value || null })
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
+    setEnviando(true)
     try {
-      ok(await sb.from('caja_movimientos').insert(f))
+      const ruta = foto ? await subirFoto(foto, 'comprobantes') : null
+      ok(await sb.from('caja_movimientos').insert({ ...f, foto: ruta }))
       onListo()
-    } catch (e) { setErr((e as Error).message) }
+    } catch (e) { setErr((e as Error).message) } finally { setEnviando(false) }
   }
   return (
     <form className="form-grid caja-form" onSubmit={guardar}>
@@ -130,12 +136,13 @@ function FormMov({ tipo, cajaId, obras, onListo }: { tipo: 'gasto' | 'entrega'; 
         <>
           <label>Obra<select required onChange={set('obra_id')}><option value="">Elegir…</option>{obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre}</option>)}</select></label>
           <label>Rubro<select value={f.rubro} onChange={set('rubro')}>{RUBROS_GASTO.map((r) => <option key={r}>{r}</option>)}</select></label>
-          <label>Comprobante<input onChange={set('comprobante')} placeholder="Ticket / FC B 0001-…" /></label>
+          <label>N° de comprobante<input onChange={set('comprobante')} placeholder="Ticket / FC B 0001-…" /></label>
+          <CampoFoto onChange={setFoto} />
         </>
       )}
       <label className="span2">Detalle<input onChange={set('descripcion')} /></label>
       {err && <div className="error span">{err}</div>}
-      <div className="span"><button type="submit">Guardar</button></div>
+      <div className="span"><button type="submit" disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar'}</button></div>
     </form>
   )
 }

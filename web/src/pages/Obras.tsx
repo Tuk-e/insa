@@ -4,6 +4,7 @@ import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import { fecha, n0, usd } from '../lib/format'
 import { Cargando, Estado, Seccion } from '../components/ui'
+import Clientes from './Clientes'
 
 export default function Obras() {
   const [nueva, setNueva] = useState(false)
@@ -42,6 +43,7 @@ export default function Obras() {
           </tbody>
         </table>
       </Seccion>
+      <Clientes />
     </>
   )
 }

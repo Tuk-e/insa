@@ -4,12 +4,17 @@ import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import { ars, CAUSAS, ESTADOS_ORDEN, et, exportarCSV, fecha, hoy, n0, n1, n2, pct, RUBROS, usd } from '../lib/format'
 import { Aviso, Barra, Cargando, Estado, Kpi, Seccion, Semaforo } from '../components/ui'
+import { CampoFoto } from '../components/Foto'
+import { subirFoto } from '../lib/fotos'
+import { EditarObra, EditarPresupuesto, NuevaEtapa } from './ObraEdicion'
 
 export default function ObraDetalle() {
   const { id } = useParams()
   const obraId = Number(id)
   const [moneda, setMoneda] = useState<'USD' | 'ARS'>('USD')
   const [nuevoCosto, setNuevoCosto] = useState(false)
+  const [editando, setEditando] = useState(false)
+  const [editPres, setEditPres] = useState(false)
   const { data, error, recargar } = useCarga(async () => {
     const q = (t: string) => sb.from(t).select('*').eq('obra_id', obraId)
     const [obra, rubros, etapas, ordenes, perdidas, costos, piezas] = await Promise.all([
@@ -67,8 +72,9 @@ export default function ObraDetalle() {
           <h1>{o.nombre}</h1>
           <div className="muted">{o.cliente} · {o.localidad}, {o.provincia} · {fecha(o.fecha_inicio)} al {fecha(o.fecha_fin_prevista)}</div>
         </div>
-        <Estado v={o.estado} />
+        <div className="acciones"><Estado v={o.estado} /><button className="sec" onClick={() => setEditando(!editando)}>{editando ? 'Cerrar' : 'Editar obra'}</button></div>
       </div>
+      {editando && <EditarObra obraId={obraId} onListo={() => { setEditando(false); recargar() }} />}
 
       <div className="kpis">
         <Kpi label="Costo" valor={<><Semaforo color={o.semaforo_costo} /> CPI {o.cpi ? n2(o.cpi) : '—'}</>} sub="valor ganado / costo real" />
@@ -85,11 +91,13 @@ export default function ObraDetalle() {
         titulo="Presupuesto contra real por rubro"
         acciones={
           <>
+            <button className="sec" onClick={() => setEditPres(!editPres)}>{editPres ? 'Cerrar' : 'Editar presupuesto'}</button>
             <button className={moneda === 'USD' ? '' : 'sec'} onClick={() => setMoneda('USD')}>USD</button>
             <button className={moneda === 'ARS' ? '' : 'sec'} onClick={() => setMoneda('ARS')}>ARS</button>
           </>
         }
       >
+        {editPres && <EditarPresupuesto obraId={obraId} onListo={recargar} />}
         <table>
           <thead><tr><th>Rubro</th><th className="num">Presupuesto</th><th className="num">Real</th><th className="num">Desvío</th><th className="num">% consumido</th><th></th></tr></thead>
           <tbody>
@@ -130,6 +138,7 @@ export default function ObraDetalle() {
               ))}
             </tbody>
           </table>
+          <NuevaEtapa obraId={obraId} siguiente={etapas.length + 1} onListo={recargar} />
         </Seccion>
 
         <Seccion titulo="Días perdidos por causa">
@@ -208,11 +217,13 @@ export default function ObraDetalle() {
 function NuevoCosto({ obraId, onListo }: { obraId: number; onListo: () => void }) {
   const [f, setF] = useState<any>({ obra_id: obraId, fecha: hoy(), rubro: 'otros', moneda: 'ARS' })
   const [err, setErr] = useState<string | null>(null)
+  const [foto, setFoto] = useState<File | null>(null)
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value || null })
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      ok(await sb.from('costos_obra').insert(f))
+      const ruta = foto ? await subirFoto(foto, 'costos') : null
+      ok(await sb.from('costos_obra').insert({ ...f, foto: ruta }))
       onListo()
     } catch (e) { setErr((e as Error).message) }
   }
@@ -222,7 +233,8 @@ function NuevoCosto({ obraId, onListo }: { obraId: number; onListo: () => void }
       <label>Rubro<select value={f.rubro} onChange={set('rubro')}>{RUBROS.filter((r) => r !== 'improductivo').map((r) => <option key={r} value={r}>{et(r)}</option>)}</select></label>
       <label className="span2">Descripción<input onChange={set('descripcion')} required placeholder="Alquiler de grúa, ensayo, compra directa…" /></label>
       <label>Proveedor<input onChange={set('proveedor')} /></label>
-      <label>Comprobante<input onChange={set('comprobante')} placeholder="FC A 0001-00001234" /></label>
+      <label>N° de comprobante<input onChange={set('comprobante')} placeholder="FC A 0001-00001234" /></label>
+      <CampoFoto onChange={setFoto} />
       <label>Moneda<select value={f.moneda} onChange={set('moneda')}><option>ARS</option><option>USD</option></select></label>
       <label>Monto<input type="number" step="0.01" min="0.01" onChange={set('monto')} required /></label>
       {f.moneda === 'USD' && <label>Tipo de cambio<input type="number" step="0.01" onChange={set('tc')} placeholder="vacío = el del día" /></label>}

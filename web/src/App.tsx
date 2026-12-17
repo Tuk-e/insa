@@ -16,14 +16,22 @@ import Piezas from './pages/Piezas'
 import PiezaFicha from './pages/PiezaFicha'
 import Reportes from './pages/Reportes'
 import Configuracion from './pages/Configuracion'
+import Personal from './pages/Personal'
+import Vales from './pages/Vales'
+import Stock from './pages/Stock'
+import Equipos from './pages/Equipos'
 
 const MENU = [
   ['/', 'Tablero'],
   ['/obras', 'Obras'],
   ['/partes', 'Parte diario'],
   ['/caja', 'Caja chica'],
-  ['/remitos', 'Remitos'],
+  ['/personal', 'Personal'],
+  ['/vales', 'Vales de producción'],
+  ['/stock', 'Stock'],
+  ['/remitos', 'Remitos y entregas'],
   ['/guias', 'Guías de transporte'],
+  ['/equipos', 'Vehículos y equipos'],
   ['/piezas', 'Piezas y QR'],
   ['/reportes', 'Reportes'],
   ['/config', 'Configuración'],
@@ -85,6 +93,10 @@ export default function App() {
           <Route path="/pieza/:codigo" element={<PiezaFicha />} />
           <Route path="/reportes" element={<Reportes />} />
           <Route path="/config" element={<Configuracion />} />
+          <Route path="/personal" element={<Personal />} />
+          <Route path="/vales" element={<Vales />} />
+          <Route path="/stock" element={<Stock />} />
+          <Route path="/equipos" element={<Equipos />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

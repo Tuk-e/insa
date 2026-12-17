@@ -5,13 +5,14 @@
 
 begin;
 
-truncate insa.piezas, insa.guia_remitos, insa.guias, insa.remito_items, insa.remitos, insa.depositos,
+truncate insa.reservas, insa.equipos, insa.stock_movimientos, insa.materiales, insa.vale_materiales, insa.vales_produccion, insa.piezas, insa.guia_remitos, insa.guias, insa.remito_items, insa.remitos, insa.depositos,
          insa.orden_historial, insa.ordenes, insa.caja_movimientos, insa.cajas, insa.parte_perdidas,
          insa.parte_lineas, insa.partes, insa.empleados, insa.costos_obra, insa.obra_etapas,
          insa.presupuesto_items, insa.obras, insa.clientes, insa.vehiculos, insa.tipos_cambio,
          insa.parametros, insa.empresa, insa.auditoria, insa.pieza_historial restart identity cascade;
 alter sequence insa.remito_numero_seq restart 1;
 alter sequence insa.guia_numero_seq restart 1;
+alter sequence insa.vale_numero_seq restart 1;
 
 insert into insa.empresa values
   (1, 'INTERNACIONAL NAVES S.A.', '30-71722365-5', 'Ruta Nacional 14 km 54,5', 'Gualeguaychú, Entre Ríos');
@@ -19,7 +20,8 @@ insert into insa.empresa values
 insert into insa.parametros values
   ('cargas_sociales_pct', 45, 'Cargas sociales estimadas sobre jornales (%). Confirmar con el estudio contable'),
   ('fondo_cese_uocra_pct', 12, 'Fondo de cese laboral UOCRA, Ley 22.250 art. 15 (%): 12 el primer año, 8 después. Confirmar vigencia'),
-  ('recargo_hora_extra_pct', 50, 'Recargo de horas extra en días hábiles (%)');
+  ('recargo_hora_extra_pct', 50, 'Recargo de horas extra en días hábiles (%)'),
+  ('costo_hora_taller', 11500, 'Costo hora de taller con cargas ($/h). Se propone al cargar un vale de producción');
 
 -- Tipo de cambio de referencia (FICTICIO: cargar el BNA vendedor real)
 insert into insa.tipos_cambio (fecha, usd_ars)
@@ -276,5 +278,100 @@ select o.id, 'S' || s || 'C', n, 'Columna sector ' || s, 'PRS 350×200×6,4/9,5'
        case when s = 1 then 'montada' when s = 2 and n <= 3 then 'montada' when s <= 3 then 'pendiente_montaje' else 'en_fabricacion' end::insa.estado_pieza,
        case when s = 1 or (s = 2 and n <= 3) then date '2026-12-02' + s * 3 + n end
 from insa.obras o, generate_series(1, 4) s, generate_series(1, 6) n where o.codigo = 'ZAR';
+
+
+-- Catálogo de materiales y stock (FICTICIO): planchas por espesor, perfiles y consumibles
+insert into insa.materiales (codigo, descripcion, familia, unidad, kg_por_unidad, calidad, stock_minimo) values
+  ('PL-064', 'Plancha 6,4 mm 1500×6000', 'chapa', 'u', 452.2, 'F-24', 6),
+  ('PL-095', 'Plancha 9,5 mm 1500×6000', 'chapa', 'u', 671.2, 'F-24', 4),
+  ('PL-127', 'Plancha 12,7 mm 1500×6000', 'chapa', 'u', 897.3, 'F-24', 4),
+  ('PL-159', 'Plancha 15,9 mm 1500×6000', 'chapa', 'u', 1123.4, 'F-24', 2),
+  ('REM-CH', 'Remanente de chapa (recortes reutilizables)', 'chapa', 'kg', 1, 'F-24', null),
+  ('UPN-160', 'Perfil UPN 160 × 12 m', 'perfil', 'u', 225.6, 'F-24', 4),
+  ('BUL-M20', 'Bulón A325 M20×60 con tuerca y arandela', 'bulon', 'u', 0.32, 'A325', 500),
+  ('MIG-12', 'Alambre MIG 1,2 mm (rollo 15 kg)', 'consumible', 'u', 15, null, 10),
+  ('GAS-ARC', 'Gas Ar/CO2 (tubo)', 'consumible', 'u', null, null, 4),
+  ('DIS-115', 'Disco de corte 115 mm', 'consumible', 'u', null, null, 50),
+  ('ANT-GR', 'Antióxido gris (lata 20 l)', 'pintura', 'u', null, null, 6);
+
+insert into insa.stock_movimientos (fecha, tipo, material_id, destino_id, cantidad, costo_unitario, referencia)
+select x.fecha::date, 'ingreso', m.id, d.id, x.cant, x.costo, x.ref
+from (values
+  ('2026-12-02','PL-064',14,1198000,'Remito prov. A 0005-00031250','Planta Gualeguaychú'),
+  ('2026-12-02','PL-095',10,1812000,'Remito prov. A 0005-00031250','Planta Gualeguaychú'),
+  ('2026-12-02','PL-127',8,2423000,'Remito prov. A 0005-00031250','Planta Gualeguaychú'),
+  ('2026-12-09','PL-159',3,3033000,'Remito prov. B 0002-00008841','Planta Gualeguaychú'),
+  ('2026-12-01','REM-CH',1850,1350,'Inventario inicial de recortes','Planta Gualeguaychú'),
+  ('2026-12-01','UPN-160',6,610000,'Remito prov. A 0005-00031101','Depósito central'),
+  ('2026-12-01','BUL-M20',1200,1450,'Remito bulonera 0001-00002231','Depósito central'),
+  ('2026-12-01','MIG-12',24,68000,'FC A 0003-00007712','Planta Gualeguaychú'),
+  ('2026-12-01','GAS-ARC',8,54000,'FC A 0007-00001290','Planta Gualeguaychú'),
+  ('2026-12-01','DIS-115',120,3900,'FC B 0002-00004411','Planta Gualeguaychú'),
+  ('2026-12-01','ANT-GR',10,98000,'FC A 0004-00002201','Depósito central')
+) x(fecha, cod, cant, costo, ref, dep)
+join insa.materiales m on m.codigo = x.cod
+join insa.depositos d on d.nombre = x.dep;
+
+-- Bulones y pintura enviados a obra Berisso
+insert into insa.stock_movimientos (fecha, tipo, material_id, origen_id, destino_id, cantidad, referencia)
+select '2026-12-04', 'transferencia', m.id, (select id from insa.depositos where nombre = 'Depósito central'),
+       (select id from insa.depositos where nombre = 'Obra Galpón Berisso (De Vito)'), x.cant, 'Remito interno 000002'
+from (values ('BUL-M20', 400), ('ANT-GR', 3)) x(cod, cant) join insa.materiales m on m.codigo = x.cod;
+
+-- Vales de producción de diciembre (material consumido, horas de taller, piezas terminadas)
+do $$
+declare v bigint;
+begin
+  insert into insa.vales_produccion (fecha, orden_id, responsable, horas_taller, costo_hora_taller, observaciones)
+  values ('2026-12-14', (select id from insa.ordenes where numero = 'OT-0003'), 'Hugo Medina', 96, 11500, 'Vigas V7 y V8')
+  returning id into v;
+  insert into insa.vale_materiales (vale_id, material_id, descripcion, cantidad, unidad, kg, costo_unitario, es_acero) values
+    (v, (select id from insa.materiales where codigo = 'PL-127'), 'Plancha 12,7 mm F-24 (alas)', 3, 'u', 2692, 2423000, true),
+    (v, (select id from insa.materiales where codigo = 'PL-064'), 'Plancha 6,4 mm F-24 (almas)', 4, 'u', 1809, 1198000, true),
+    (v, (select id from insa.materiales where codigo = 'MIG-12'), 'Alambre MIG 1,2 mm', 3, 'u', 0, 68000, false),
+    (v, (select id from insa.materiales where codigo = 'GAS-ARC'), 'Gas mezcla Ar/CO2', 2, 'u', 0, 54000, false);
+  update insa.piezas set vale_id = v, orden_id = (select id from insa.ordenes where numero = 'OT-0003')
+   where codigo in ('BER-V7-01','BER-V7-02','BER-V8-01','BER-V8-02');
+
+  insert into insa.vales_produccion (fecha, orden_id, responsable, horas_taller, costo_hora_taller, observaciones)
+  values ('2026-12-16', (select id from insa.ordenes where numero = 'OT-0007'), 'Sergio Vera', 120, 11500, 'Columnas sector 3')
+  returning id into v;
+  insert into insa.vale_materiales (vale_id, material_id, descripcion, cantidad, unidad, kg, costo_unitario, es_acero) values
+    (v, (select id from insa.materiales where codigo = 'PL-095'), 'Plancha 9,5 mm F-24', 5, 'u', 3356, 1812000, true),
+    (v, (select id from insa.materiales where codigo = 'PL-064'), 'Plancha 6,4 mm F-24', 5, 'u', 2261, 1198000, true),
+    (v, (select id from insa.materiales where codigo = 'DIS-115'), 'Discos de corte 115 mm', 20, 'u', 0, 3900, false);
+  update insa.piezas set vale_id = v where codigo like 'ZAR-S3C-%';
+end $$;
+
+-- Una entrega de mercadería a una persona (consumibles al líder de cuadrilla)
+update insa.remitos set destinatario = 'Ramón Acosta (líder de cuadrilla)'
+ where id = (select min(id) from insa.remitos where obra_id = (select id from insa.obras where codigo = 'BER'));
+
+-- Ubicación de vehículos, equipos y agenda (FICTICIO)
+update insa.vehiculos set ubicacion = 'Planta Gualeguaychú' where patente = 'AE123BC';
+update insa.vehiculos set ubicacion_obra_id = (select id from insa.obras where codigo = 'ZAR') where patente = 'AF456DE';
+update insa.vehiculos set ubicacion_obra_id = (select id from insa.obras where codigo = 'BER') where patente = 'AG789FG';
+
+insert into insa.equipos (codigo, descripcion, tipo, propio, proveedor, costo_diario, ubicacion_obra_id, ubicacion) values
+  ('ELV-01', 'Elevador de personas articulado 16 m', 'elevador', true, null, 95000, (select id from insa.obras where codigo = 'BER'), null),
+  ('ELV-02', 'Elevador de personas tijera 12 m', 'elevador', true, null, 70000, null, 'Planta Gualeguaychú'),
+  ('MAN-01', 'Manipulador telescópico 4 t / 17 m', 'manipulador', true, null, 160000, (select id from insa.obras where codigo = 'ZAR'), null),
+  ('GEN-01', 'Grupo electrógeno 30 kVA', 'generador', true, null, 25000, (select id from insa.obras where codigo = 'BER'), null),
+  ('GRU-30', 'Grúa 30 t con operador', 'grua', false, 'Grúas del Litoral', 1600000, null, 'Proveedor');
+
+insert into insa.reservas (equipo_id, vehiculo_id, obra_id, desde, hasta, nota)
+select e.id, v.id, o.id, x.desde::date, x.hasta::date, x.nota
+from (values
+  ('ELV-01', null, 'BER', '2026-11-23', '2027-01-29', 'Montaje de pórticos'),
+  ('MAN-01', null, 'ZAR', '2026-12-01', '2027-01-15', 'Montaje sectores 1 a 4'),
+  ('ELV-02', null, 'ZAR', '2027-01-04', '2027-01-29', 'Cerramientos'),
+  ('GEN-01', null, 'BER', '2026-11-23', '2027-02-26', null),
+  ('GRU-30', null, 'BER', '2026-12-28', '2027-01-02', 'Izaje vigas V7 a V12'),
+  (null, 'AE123BC', 'BER', '2026-12-21', '2026-12-22', 'Viaje con vigas V7 a V8'),
+  (null, 'AF456DE', 'ZAR', '2026-12-15', '2026-12-19', 'Apoyo en obra con hidrogrúa')
+) x(eq, pat, obra, desde, hasta, nota)
+left join insa.equipos e on e.codigo = x.eq
+left join insa.vehiculos v on v.patente = x.pat
+join insa.obras o on o.codigo = x.obra;
 
 commit;

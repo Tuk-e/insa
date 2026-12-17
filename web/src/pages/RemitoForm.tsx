@@ -59,15 +59,16 @@ export default function RemitoForm() {
 
   return (
     <form onSubmit={guardar}>
-      <h1>Nuevo remito interno</h1>
+      <h1>Nuevo remito / entrega de mercadería</h1>
       <div className="form-grid">
         <label>Obra destino<select required onChange={(e) => elegirObra(Number(e.target.value))}><option value="">Elegir…</option>{obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre}</option>)}</select></label>
         <label>Origen<select value={r.origen_id ?? ''} onChange={(e) => setR({ ...r, origen_id: Number(e.target.value) })}>{depositos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select></label>
         <label>Fecha<input type="date" value={r.fecha} onChange={(e) => setR({ ...r, fecha: e.target.value })} /></label>
         <label>Orden<select onChange={(e) => setR({ ...r, orden_id: Number(e.target.value) || null })}><option value="">—</option>{ordenes.map((o) => <option key={o.id} value={o.id}>{o.numero} · {o.descripcion}</option>)}</select></label>
+        <label>Entregado a (persona)<input onChange={(e) => setR({ ...r, destinatario: e.target.value || null })} placeholder="Líder, capataz o chofer que recibe" /></label>
         <label>N° remito legal<input onChange={(e) => setR({ ...r, nro_remito_legal: e.target.value || null })} placeholder="se puede cargar después" /></label>
         <label>N° COT<input onChange={(e) => setR({ ...r, nro_cot: e.target.value || null })} placeholder="se puede cargar después" /></label>
-        <label className="span">Observaciones<input onChange={(e) => setR({ ...r, observaciones: e.target.value || null })} /></label>
+        <label className="span2">Observaciones<input onChange={(e) => setR({ ...r, observaciones: e.target.value || null })} /></label>
       </div>
       <h2>Detalle ({items.filter((i) => i.descripcion).length} ítems · {kg.toLocaleString('es-AR')} kg)</h2>
       {piezas.length > 0 && <p><button type="button" className="sec" onClick={agregarPiezas}>Agregar las {piezas.length} piezas terminadas de la obra</button></p>}

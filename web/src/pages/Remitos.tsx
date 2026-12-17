@@ -23,8 +23,8 @@ export default function Remitos() {
 
   return (
     <>
-      <h1>Remitos</h1>
-      <Seccion titulo="Remitos internos" acciones={<Link className="boton" to="/remitos/nuevo">Nuevo remito</Link>}>
+      <h1>Remitos y entregas de mercadería</h1>
+      <Seccion titulo="Remitos internos" acciones={<Link className="boton" to="/remitos/nuevo">Nueva entrega / remito</Link>}>
         <table>
           <thead><tr><th>N°</th><th>Fecha</th><th>Obra</th><th>Orden</th><th className="num">Ítems</th><th className="num">Kg</th><th>Guía</th><th>Remito legal</th><th>COT</th><th>Estado</th><th></th></tr></thead>
           <tbody>
@@ -32,7 +32,7 @@ export default function Remitos() {
               <tr key={r.id}>
                 <td>{String(r.numero).padStart(6, '0')}</td>
                 <td>{fecha(r.fecha)}</td>
-                <td>{r.obra_codigo}</td>
+                <td>{r.obra_codigo}{r.destinatario && <div className="muted small">a {r.destinatario}</div>}</td>
                 <td>{r.orden_numero ?? '—'}</td>
                 <td className="num">{r.items}</td>
                 <td className="num">{n0(r.kg_total)}</td>

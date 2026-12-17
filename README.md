@@ -14,7 +14,11 @@ Especificación completa: documento "INSA – Especificación de requerimientos 
 | Obra | Presupuesto contra real por rubro (USD/ARS), avance por etapa, días perdidos por causa, órdenes con los estados de la planilla, costos imputados | OB-01 a OB-07, PL-01, PL-02, PL-06 a PL-09 |
 | Parte diario | Personal presente, horas, kg montados, horas improductivas por causa y responsable; cierre por otra persona | PE-02 a PE-04, PE-13, PL-06, PL-07 |
 | Caja chica | Saldo, saldo proyectado y monto a reponer por líder; aprobación con motivo de rechazo | RE-01 a RE-04, APP-02, APP-05 |
-| Remitos | Remito interno imprimible con encabezado de INSA; número de remito legal y COT con alerta si faltan | ST-04 |
+| Personal | Alta, edición y baja de empleados (UOCRA/UOM, categoría, valor hora, obra); caja chica para líderes | PE-01 |
+| Vales de producción | Material consumido contra una orden (descuenta stock de planta), horas de taller, piezas terminadas con kg reales; rendimiento | FA-02, FA-03, FA-04, FA-08 |
+| Stock | Catálogo, stock por depósito valorizado a costo promedio, ingresos, transferencias, consumos, stock mínimo | ST-01 a ST-03, ST-07, ST-08 |
+| Vehículos y equipos | Alta con ubicación actual (obra o lugar) y agenda semanal de reservas sin superposición | ST-10, APP-09 |
+| Remitos y entregas | Remito interno o entrega de mercadería a una persona, imprimible con encabezado de INSA; número de remito legal y COT con alerta si faltan | ST-04 |
 | Guías | Costo de viaje con costo estándar por km del vehículo propio o factura del flete, imputado a la obra; $/t por obra | ST-05, TB-02 |
 | Piezas y QR | Código OBRA-MARCA-NN, etiquetas QR, ficha de pieza con ciclo de vida y marcado de montaje | DOC-11, FA-07 (adelantado) |
 | Reportes | Pre-liquidación de jornales por quincena separada UOCRA/UOM, comparativo de estado de obras, días perdidos | PE-05, PE-06, PE-11 a PE-14, PL-09 |
@@ -41,6 +45,7 @@ supabase/
   seed.sql           datos de demo (se puede volver a correr)
   usuarios_demo.sql  alta de usuarios en INSA
   instalacion_completa.sql  migraciones + seed en un archivo, para el SQL Editor
+  actualizacion_desde_v1.sql  para una base que ya tenía la primera versión (migraciones 1 a 3)
   tests/             prueba en Postgres local con verificaciones de reglas
 web/                 React + Vite + supabase-js (SPA)
 ```
@@ -74,7 +79,7 @@ Crea una base `insa_test`, aplica migraciones y datos, y verifica: mano de obra 
 ## Pendiente antes de producción
 
 - Permisos por rol y por obra (hoy, dentro de INSA, todos ven y cargan todo).
-- Fotos de comprobantes, partes y montaje en Supabase Storage (hoy se registra el número o un link).
+- Fotos de partes y de montaje (las de comprobantes de gastos y costos ya se suben al bucket privado `insa`).
 - Segundo factor para Dirección y Administración (US-04).
 - Tipo de cambio diario automático y fórmula de ajuste de contratos en pesos.
 - Valores reales de convenio UOCRA/UOM por categoría con vigencia (PE-11).

@@ -41,6 +41,7 @@ export default function RemitoImprimir() {
         <tbody>
           <tr><td>Obra</td><td>{r.obra_codigo} · {obra.obras.nombre} ({obra.obras.localidad}, {obra.obras.provincia})</td></tr>
           <tr><td>Cliente</td><td>{obra.obras.clientes.razon_social}</td></tr>
+          {r.destinatario && <tr><td>Entregado a</td><td>{r.destinatario}</td></tr>}
           <tr><td>Origen</td><td>{r.origen}</td></tr>
           <tr><td>Orden</td><td>{r.orden_numero ?? '—'}</td></tr>
           <tr><td>Remito legal</td><td>{r.nro_remito_legal ?? '________________'}</td></tr>

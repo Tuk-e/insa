@@ -45,3 +45,13 @@ begin
 
   raise notice 'Verificaciones OK';
 end $$;
+do $$
+declare v numeric;
+begin
+  -- 9. Los vales imputan acero y fabricación: costo de vales en v_costos_reales = materiales + horas
+  select abs(coalesce((select sum(monto_ars) from insa.v_costos_reales where origen = 'Vale de producción'), 0)
+           - coalesce((select sum(cantidad * costo_unitario) from insa.vale_materiales), 0)
+           - coalesce((select sum(horas_taller * costo_hora_taller) from insa.vales_produccion), 0)) into v;
+  if v > 1 then raise exception 'Costo de vales mal imputado: diferencia %', v; end if;
+  raise notice 'Verificación de vales OK';
+end $$;
