@@ -3,6 +3,7 @@ import {
   calcular, CERRAMIENTOS, ENTRADA_EJEMPLO, LOCALIDADES, PRECIOS_EJEMPLO, SUELOS, SUPUESTOS, TECHOS,
   type Entrada, type Precios,
 } from '../lib/presupuestador'
+import Esquema from './PresupuestadorEsquema'
 import './presupuestador.css'
 
 const nf = (d = 0) => new Intl.NumberFormat('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -241,6 +242,9 @@ export default function Presupuestador() {
                   <div className="small muted">{f1(r.kg.porM2)} kg/m²</div>
                 </div>
               </div>
+
+              <h3>Esquema de lo ofertado</h3>
+              <Esquema e={e} r={r} />
 
               <h3>Acero estimado por rubro</h3>
               <table>
