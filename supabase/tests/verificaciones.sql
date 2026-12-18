@@ -55,3 +55,34 @@ begin
   if v > 1 then raise exception 'Costo de vales mal imputado: diferencia %', v; end if;
   raise notice 'Verificación de vales OK';
 end $$;
+
+-- 10. Compras: recibir más de lo pedido o una OC en borrador se rechaza; lo recibido entra a stock o a costo de obra
+do $$
+declare v numeric; ok boolean;
+begin
+  select count(*) into v from insa.v_ordenes_compra where estado = 'recibida';
+  if v <> 1 then raise exception 'Debería haber 1 OC recibida y hay %', v; end if;
+  select count(*) into v from insa.v_ordenes_compra where estado = 'parcial';
+  if v <> 1 then raise exception 'Debería haber 1 OC parcial y hay %', v; end if;
+  select count(*) into v from insa.stock_movimientos where referencia like 'OC N° %';
+  if v <> 3 then raise exception 'Las recepciones deberían generar 3 ingresos de stock y hay %', v; end if;
+  select sum(monto_ars) into v from insa.v_costos_reales where origen = 'Compra';
+  if v is distinct from 2 * 850 * 1380 then raise exception 'Costo de compra mal imputado: %', v; end if;
+  ok := false;
+  begin
+    insert into insa.recepciones (oc_id) select id from insa.ordenes_compra where estado = 'recibida';
+    insert into insa.recepcion_items (recepcion_id, oc_item_id, cantidad)
+      select (select max(id) from insa.recepciones), i.id, 1 from insa.oc_items i join insa.ordenes_compra o on o.id = i.oc_id where o.estado = 'recibida' limit 1;
+  exception when others then ok := true;
+  end;
+  if not ok then raise exception 'Se pudo recibir de más'; end if;
+  ok := false;
+  begin
+    insert into insa.recepciones (oc_id) select id from insa.ordenes_compra where estado = 'borrador';
+    insert into insa.recepcion_items (recepcion_id, oc_item_id, cantidad)
+      select (select max(id) from insa.recepciones), i.id, 1 from insa.oc_items i join insa.ordenes_compra o on o.id = i.oc_id where o.estado = 'borrador' limit 1;
+  exception when others then ok := true;
+  end;
+  if not ok then raise exception 'Se pudo recibir una OC en borrador'; end if;
+  raise notice 'Verificación de compras OK';
+end $$;

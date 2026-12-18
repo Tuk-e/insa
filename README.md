@@ -16,10 +16,11 @@ Especificación completa: documento "INSA – Especificación de requerimientos 
 | Caja chica | Saldo, saldo proyectado y monto a reponer por líder; aprobación con motivo de rechazo | RE-01 a RE-04, APP-02, APP-05 |
 | Personal | Alta, edición y baja de empleados (UOCRA/UOM, categoría, valor hora, obra); caja chica para líderes | PE-01 |
 | Vales de producción | Material consumido contra una orden (descuenta stock de planta), horas de taller, piezas terminadas con kg reales; rendimiento | FA-02, FA-03, FA-04, FA-08 |
-| Stock | Catálogo, stock por depósito valorizado a costo promedio, ingresos, transferencias, consumos, stock mínimo | ST-01 a ST-03, ST-07, ST-08 |
+| Stock › Existencias | Catálogo, stock por depósito valorizado a costo promedio, ingresos, transferencias, consumos, stock mínimo | ST-01 a ST-03, ST-07, ST-08 |
+| Stock › Compras | Proveedores, órdenes de compra imputadas a obra o a stock, aprobación por otra persona, PDF para el proveedor, recepción contra remito del proveedor (con foto) que ingresa al depósito o carga el costo de la obra; alerta de entregas atrasadas | CO-02, CO-03, CO-05 a CO-08 |
 | Vehículos y equipos | Alta con ubicación actual (obra o lugar) y agenda semanal de reservas sin superposición | ST-10, APP-09 |
-| Remitos y entregas | Remito interno o entrega de mercadería a una persona, imprimible con encabezado de INSA; número de remito legal y COT con alerta si faltan | ST-04 |
-| Guías | Costo de viaje con costo estándar por km del vehículo propio o factura del flete, imputado a la obra; $/t por obra | ST-05, TB-02 |
+| Stock › Remitos y entregas | Remito interno o entrega de mercadería a una persona, imprimible con encabezado de INSA; número de remito legal y COT con alerta si faltan | ST-04 |
+| Stock › Guías | Costo de viaje con costo estándar por km del vehículo propio o factura del flete, imputado a la obra; $/t por obra | ST-05, TB-02 |
 | Piezas y QR | Código OBRA-MARCA-NN, etiquetas QR, ficha de pieza con ciclo de vida y marcado de montaje | DOC-11, FA-07 (adelantado) |
 | Reportes | Pre-liquidación de jornales por quincena separada UOCRA/UOM, comparativo de estado de obras, días perdidos | PE-05, PE-06, PE-11 a PE-14, PL-09 |
 | Configuración | Cargas sociales, fondo de cese UOCRA, recargo de extras, costo de vehículos, tipo de cambio | OB-10, ST-05 |
@@ -46,6 +47,7 @@ supabase/
   usuarios_demo.sql  alta de usuarios en INSA
   instalacion_completa.sql  migraciones + seed en un archivo, para el SQL Editor
   actualizacion_desde_v1.sql  para una base que ya tenía la primera versión (migraciones 1 a 3)
+  actualizacion_compras.sql   para una base que ya tenía la versión con stock y equipos (migraciones 1 a 5)
   tests/             prueba en Postgres local con verificaciones de reglas
 web/                 React + Vite + supabase-js (SPA)
 ```

@@ -21,19 +21,20 @@ import Personal from './pages/Personal'
 import Vales from './pages/Vales'
 import Stock from './pages/Stock'
 import Equipos from './pages/Equipos'
+import Compras from './pages/Compras'
+import OCImprimir from './pages/OCImprimir'
 
-const MENU = [
+// El menú agrupa por área; Stock reúne existencias, compras, entregas y transporte
+type Item = [string, string] | { grupo: string; items: [string, string][] }
+const MENU: Item[] = [
   ['/', 'Tablero'],
   ['/obras', 'Obras'],
   ['/partes', 'Parte diario'],
   ['/caja', 'Caja chica'],
   ['/personal', 'Personal'],
-  ['/vales', 'Vales de producción'],
-  ['/stock', 'Stock'],
-  ['/remitos', 'Remitos y entregas'],
-  ['/guias', 'Guías de transporte'],
+  { grupo: 'Producción', items: [['/vales', 'Vales de producción'], ['/piezas', 'Piezas y QR']] },
+  { grupo: 'Stock', items: [['/stock', 'Existencias'], ['/compras', 'Compras'], ['/remitos', 'Remitos y entregas'], ['/guias', 'Guías de transporte']] },
   ['/equipos', 'Vehículos y equipos'],
-  ['/piezas', 'Piezas y QR'],
   ['/presupuestador', 'Presupuestador'],
   ['/reportes', 'Reportes'],
   ['/config', 'Configuración'],
@@ -63,11 +64,22 @@ export default function App() {
           <span>Gestión de obras</span>
         </div>
         <nav>
-          {MENU.map(([to, label]) => (
-            <NavLink key={to} to={to} end={to === '/'}>
-              {label}
-            </NavLink>
-          ))}
+          {MENU.map((m) =>
+            Array.isArray(m) ? (
+              <NavLink key={m[0]} to={m[0]} end={m[0] === '/'}>
+                {m[1]}
+              </NavLink>
+            ) : (
+              <div key={m.grupo}>
+                <div className="grupo">{m.grupo}</div>
+                {m.items.map(([to, label]) => (
+                  <NavLink key={to} to={to} className="hijo">
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
+            ),
+          )}
         </nav>
         <div className="usuario">
           <div>{perfil.nombre}</div>
@@ -100,6 +112,8 @@ export default function App() {
           <Route path="/vales" element={<Vales />} />
           <Route path="/stock" element={<Stock />} />
           <Route path="/equipos" element={<Equipos />} />
+          <Route path="/compras" element={<Compras />} />
+          <Route path="/compras/:id/imprimir" element={<OCImprimir />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

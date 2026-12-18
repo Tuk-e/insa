@@ -5,7 +5,8 @@
 
 begin;
 
-truncate insa.reservas, insa.equipos, insa.stock_movimientos, insa.materiales, insa.vale_materiales, insa.vales_produccion, insa.piezas, insa.guia_remitos, insa.guias, insa.remito_items, insa.remitos, insa.depositos,
+truncate insa.recepcion_items, insa.recepciones, insa.oc_items, insa.ordenes_compra, insa.proveedores,
+         insa.reservas, insa.equipos, insa.stock_movimientos, insa.materiales, insa.vale_materiales, insa.vales_produccion, insa.piezas, insa.guia_remitos, insa.guias, insa.remito_items, insa.remitos, insa.depositos,
          insa.orden_historial, insa.ordenes, insa.caja_movimientos, insa.cajas, insa.parte_perdidas,
          insa.parte_lineas, insa.partes, insa.empleados, insa.costos_obra, insa.obra_etapas,
          insa.presupuesto_items, insa.obras, insa.clientes, insa.vehiculos, insa.tipos_cambio,
@@ -373,5 +374,61 @@ from (values
 left join insa.equipos e on e.codigo = x.eq
 left join insa.vehiculos v on v.patente = x.pat
 join insa.obras o on o.codigo = x.obra;
+
+-- Compras (FICTICIO): proveedores, órdenes de compra y recepciones
+insert into insa.proveedores (razon_social, rubro, contacto, condicion_pago) values
+  ('Acerera Demo A S.A.', 'Planchas y perfiles', 'Ventas', 'Cheque 30 días'),
+  ('Bulonera Demo B S.R.L.', 'Bulonería', 'Mostrador', 'Contado'),
+  ('Alquileres Demo C S.A.', 'Alquiler de equipos', 'Comercial', '30 días');
+
+do $$
+declare
+  v_planta bigint := (select id from insa.depositos where tipo = 'planta');
+  v_dep_zar bigint := (select d.id from insa.depositos d join insa.obras o on o.id = d.obra_id where o.codigo = 'ZAR');
+  v_ber bigint := (select id from insa.obras where codigo = 'BER');
+  v_zar bigint := (select id from insa.obras where codigo = 'ZAR');
+  oc bigint; r bigint;
+begin
+  -- OC 1: planchas para stock de planta, aprobada y recibida en dos entregas
+  insert into insa.ordenes_compra (fecha, proveedor_id, deposito_id, moneda, fecha_entrega, condicion_pago, observaciones)
+  values ('2026-12-09', (select id from insa.proveedores where razon_social like 'Acerera%'), v_planta, 'ARS', '2026-12-16', 'Cheque 30 días', 'Reposición de planchas')
+  returning id into oc;
+  insert into insa.oc_items (oc_id, material_id, descripcion, cantidad, unidad, precio_unitario) values
+    (oc, (select id from insa.materiales where codigo = 'PL-095'), 'Plancha 9,5 mm 1500×6000 F-24', 6, 'u', 1835000),
+    (oc, (select id from insa.materiales where codigo = 'PL-127'), 'Plancha 12,7 mm 1500×6000 F-24', 4, 'u', 2450000);
+  update insa.ordenes_compra set estado = 'aprobada', aprobada_en = '2026-12-09' where id = oc;
+  insert into insa.recepciones (oc_id, fecha, deposito_id, remito_proveedor) values (oc, '2026-12-12', v_planta, 'R 0003-00011872') returning id into r;
+  insert into insa.recepcion_items (recepcion_id, oc_item_id, cantidad)
+    select r, id, case when descripcion like 'Plancha 9,5%' then 6 else 2 end from insa.oc_items where oc_id = oc;
+  insert into insa.recepciones (oc_id, fecha, deposito_id, remito_proveedor) values (oc, '2026-12-16', v_planta, 'R 0003-00011940') returning id into r;
+  insert into insa.recepcion_items (recepcion_id, oc_item_id, cantidad)
+    select r, id, 2 from insa.oc_items where oc_id = oc and descripcion like 'Plancha 12,7%';
+
+  -- OC 2: bulones directo al depósito de la obra Zárate, aprobada y atrasada (sin recibir)
+  insert into insa.ordenes_compra (fecha, proveedor_id, obra_id, deposito_id, moneda, fecha_entrega, condicion_pago)
+  values ('2026-12-10', (select id from insa.proveedores where razon_social like 'Bulonera%'), v_zar, v_dep_zar, 'ARS', '2026-12-15', 'Contado')
+  returning id into oc;
+  insert into insa.oc_items (oc_id, material_id, descripcion, cantidad, unidad, precio_unitario) values
+    (oc, (select id from insa.materiales where codigo = 'BUL-M20'), 'Bulón A325 M20×60 con tuerca y arandela', 600, 'u', 2950);
+  update insa.ordenes_compra set estado = 'enviada', aprobada_en = '2026-12-10' where id = oc;
+
+  -- OC 3: alquiler de manipulador para Berisso (servicio en USD: va a costo de obra al recibir)
+  insert into insa.ordenes_compra (fecha, proveedor_id, obra_id, moneda, tc, fecha_entrega, condicion_pago, observaciones)
+  values ('2026-12-01', (select id from insa.proveedores where razon_social like 'Alquileres%'), v_ber, 'USD', 1380, '2026-12-01', '30 días', 'Alquiler mensual')
+  returning id into oc;
+  insert into insa.oc_items (oc_id, descripcion, cantidad, unidad, precio_unitario, rubro) values
+    (oc, 'Alquiler manipulador telescópico 4 t (semana)', 4, 'semana', 850, 'montaje');
+  update insa.ordenes_compra set estado = 'aprobada', aprobada_en = '2026-12-01' where id = oc;
+  insert into insa.recepciones (oc_id, fecha, remito_proveedor, observaciones) values (oc, '2026-12-15', 'Parte de alquiler 1', 'Dos semanas cumplidas') returning id into r;
+  insert into insa.recepcion_items (recepcion_id, oc_item_id, cantidad) select r, id, 2 from insa.oc_items where oc_id = oc;
+
+  -- OC 4: borrador pendiente de aprobación
+  insert into insa.ordenes_compra (fecha, proveedor_id, deposito_id, moneda, fecha_entrega, observaciones)
+  values ('2026-12-17', (select id from insa.proveedores where razon_social like 'Acerera%'), v_planta, 'ARS', '2026-12-23', 'Consumibles de soldadura')
+  returning id into oc;
+  insert into insa.oc_items (oc_id, material_id, descripcion, cantidad, unidad, precio_unitario) values
+    (oc, (select id from insa.materiales where codigo = 'MIG-12'), 'Alambre MIG 1,2 mm (rollo 15 kg)', 12, 'u', 69500),
+    (oc, (select id from insa.materiales where codigo = 'GAS-ARC'), 'Gas Ar/CO2 (tubo)', 6, 'u', 55000);
+end $$;
 
 commit;

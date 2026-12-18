@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
+import StockNav from '../components/StockNav'
 import { ars, exportarCSV, fecha, hoy, n0, n2 } from '../lib/format'
 import { Aviso, Cargando, Kpi, Seccion } from '../components/ui'
 
@@ -30,7 +31,8 @@ export default function Stock() {
 
   return (
     <>
-      <h1>Stock por depósito</h1>
+      <h1>Stock</h1>
+      <StockNav />
       <div className="kpis">
         {porDep.filter((d) => d.valor > 0).map((d) => (
           <button key={d.id} className={`kpi kpi-btn ${String(d.id) === dep ? 'sel' : ''}`} onClick={() => setDep(String(d.id) === dep ? '' : String(d.id))}>

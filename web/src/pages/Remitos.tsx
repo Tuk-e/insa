@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
+import StockNav from '../components/StockNav'
 import { fecha, n0 } from '../lib/format'
 import { Cargando, Estado, Seccion } from '../components/ui'
 
@@ -23,7 +24,8 @@ export default function Remitos() {
 
   return (
     <>
-      <h1>Remitos y entregas de mercadería</h1>
+      <h1>Stock</h1>
+      <StockNav />
       <Seccion titulo="Remitos internos" acciones={<Link className="boton" to="/remitos/nuevo">Nueva entrega / remito</Link>}>
         <table>
           <thead><tr><th>N°</th><th>Fecha</th><th>Obra</th><th>Orden</th><th className="num">Ítems</th><th className="num">Kg</th><th>Guía</th><th>Remito legal</th><th>COT</th><th>Estado</th><th></th></tr></thead>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
+import StockNav from '../components/StockNav'
 import { ars, fecha, hoy, n0 } from '../lib/format'
 import { Aviso, Cargando, Seccion } from '../components/ui'
 
@@ -28,7 +29,8 @@ export default function Guias() {
 
   return (
     <>
-      <h1>Guías de transporte</h1>
+      <h1>Stock</h1>
+      <StockNav />
       <div className="kpis">
         {Object.entries(porObra).map(([cod, x]) => (
           <div className="kpi" key={cod}>

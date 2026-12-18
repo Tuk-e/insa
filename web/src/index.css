@@ -141,3 +141,18 @@ table.agenda td.libre { background: #fafcfd; }
 .kpi-btn { text-align: left; cursor: pointer; color: inherit; font: inherit; }
 .kpi-btn.sel { border-color: var(--azul-2); box-shadow: inset 0 0 0 1px var(--azul-2); }
 input.invalido { border-color: var(--rojo); }
+
+/* Submenú del módulo Stock y grupos del menú lateral */
+.subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--borde); margin: -4px 0 16px; flex-wrap: wrap; }
+.subnav a { padding: 8px 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subnav a.active { color: var(--azul-2); border-bottom-color: var(--azul-2); font-weight: 600; }
+.menu nav .grupo { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #9fb3c8; padding: 12px 20px 4px; }
+.menu nav a.hijo { padding-left: 32px; font-size: 13px; }
+.c-oc-borrador { background: #fff4d6; color: #8a5f00; }
+.c-oc-aprobada, .c-oc-enviada { background: #e7f0fa; color: var(--azul-2); }
+.c-oc-parcial { background: #fdf0e1; color: #9a5b00; }
+.c-oc-recibida { background: #e3f4ea; color: var(--verde); }
+.c-oc-anulada { background: #fdecea; color: var(--rojo); }
+tr.detalle > td { background: #f8fafc; }
+.detalle-oc { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
+.acciones-fila { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }

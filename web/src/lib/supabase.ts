@@ -18,6 +18,7 @@ export function ok<T>(res: { data: T | null; error: { message: string } | null }
 
 export function traducirError(msg: string): string {
   if (msg.includes('quien_carga_no_cierra')) return 'Quien cargó el parte no puede cerrarlo: lo cierra otra persona.'
+  if (msg.includes('oc_quien_carga_no_aprueba')) return 'Quien cargó la orden de compra no puede aprobarla: la aprueba otra persona.'
   if (msg.includes('quien_carga_no_aprueba')) return 'Quien cargó el gasto no puede aprobarlo ni rechazarlo.'
   if (msg.includes('rechazo_con_motivo')) return 'Para rechazar hay que indicar el motivo.'
   if (msg.includes('partes_obra_id_fecha_key')) return 'Ya existe un parte para esa obra y esa fecha.'
