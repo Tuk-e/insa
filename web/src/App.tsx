@@ -70,7 +70,7 @@ export default function App() {
                 {m[1]}
               </NavLink>
             ) : (
-              <div key={m.grupo}>
+              <div key={m.grupo} className="grupo-menu">
                 <div className="grupo">{m.grupo}</div>
                 {m.items.map(([to, label]) => (
                   <NavLink key={to} to={to} className="hijo">
