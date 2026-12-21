@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { hoy } from '../lib/format'
 
-type Item = { marca: string; descripcion: string; cantidad: number; unidad: string; kg: number }
+type Item = { marca: string; descripcion: string; cantidad: number; unidad: string; kg: number; material_id?: string }
 
 export default function RemitoForm() {
   const nav = useNavigate()
@@ -11,6 +11,8 @@ export default function RemitoForm() {
   const [depositos, setDepositos] = useState<any[]>([])
   const [ordenes, setOrdenes] = useState<any[]>([])
   const [piezas, setPiezas] = useState<any[]>([])
+  const [mats, setMats] = useState<any[]>([])
+  const [stock, setStock] = useState<any[]>([])
   const [r, setR] = useState<any>({ fecha: hoy(), tipo: 'interno' })
   const [items, setItems] = useState<Item[]>([{ marca: '', descripcion: '', cantidad: 1, unidad: 'u', kg: 0 }])
   const [err, setErr] = useState<string | null>(null)
@@ -18,10 +20,14 @@ export default function RemitoForm() {
   useEffect(() => {
     Promise.all([
       sb.from('obras').select('id,codigo,nombre').in('estado', ['adjudicada', 'en_curso']).order('codigo').then(ok),
-      sb.from('depositos').select('*').in('tipo', ['planta', 'central']).then(ok),
-    ]).then(([o, d]) => {
+      sb.from('depositos').select('*').in('tipo', ['planta', 'central']).order('tipo', { ascending: false }).then(ok),
+      sb.from('materiales').select('*').eq('activo', true).order('codigo').then(ok),
+      sb.from('v_stock').select('deposito_id,material_id,cantidad').then(ok),
+    ]).then(([o, d, m, st]) => {
       setObras(o as any[])
       setDepositos(d as any[])
+      setMats(m as any[])
+      setStock(st as any[])
       setR((x: any) => ({ ...x, origen_id: (d as any[])[0]?.id }))
     })
   }, [])
@@ -39,18 +45,27 @@ export default function RemitoForm() {
     const nuevas = piezas.map((p) => ({ marca: p.codigo, descripcion: `${p.descripcion ?? ''} ${p.perfil ?? ''}`.trim(), cantidad: 1, unidad: 'u', kg: Number(p.kg_reales ?? p.kg_teoricos ?? 0) }))
     setItems([...items.filter((i) => i.descripcion), ...nuevas])
   }
-  const setI = (i: number, k: keyof Item, v: any) => setItems(items.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const hay = (matId?: string) => stock.find((s) => String(s.material_id) === String(matId) && s.deposito_id === r.origen_id)?.cantidad ?? 0
+  const setI = (i: number, k: keyof Item, v: any) => setItems(items.map((x, j) => {
+    if (j !== i) return x
+    const n = { ...x, [k]: v }
+    if (k === 'material_id' || k === 'cantidad') {
+      const m = mats.find((y) => String(y.id) === String(n.material_id))
+      if (m && k === 'material_id') Object.assign(n, { marca: m.codigo, descripcion: m.descripcion + (m.calidad ? ` ${m.calidad}` : ''), unidad: m.unidad })
+      if (m?.kg_por_unidad) n.kg = Math.round(Number(n.cantidad || 0) * Number(m.kg_por_unidad))
+    }
+    return n
+  }))
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
+    setErr(null)
+    const its = items.filter((i) => i.descripcion)
+    if (!its.length) return setErr('El remito no tiene ítems.')
     try {
-      const rem: any = ok(await sb.from('remitos').insert(r).select().single())
-      const its = items.filter((i) => i.descripcion).map((i) => ({ ...i, remito_id: rem.id, cantidad: Number(i.cantidad), kg: Number(i.kg) }))
-      if (its.length) ok(await sb.from('remito_items').insert(its))
-      // Las piezas despachadas cambian de estado
-      const codigos = its.map((i) => i.marca).filter((m) => piezas.some((p) => p.codigo === m))
-      if (codigos.length) ok(await sb.from('piezas').update({ estado: 'despachada', remito_id: rem.id }).in('codigo', codigos))
-      nav(`/remitos/${rem.id}/imprimir`)
+      // La base descuenta el material del depósito de origen, lo pasa al de la obra y despacha las piezas, todo junto
+      const id = ok(await sb.rpc('emitir_remito', { p: { ...r, items: its.map((i) => ({ ...i, material_id: i.material_id ? Number(i.material_id) : null, cantidad: Number(i.cantidad), kg: Number(i.kg) })) } })) as number
+      nav(`/remitos/${id}/imprimir`)
     } catch (e) {
       setErr((e as Error).message)
     }
@@ -73,10 +88,11 @@ export default function RemitoForm() {
       <h2>Detalle ({items.filter((i) => i.descripcion).length} ítems · {kg.toLocaleString('es-AR')} kg)</h2>
       {piezas.length > 0 && <p><button type="button" className="sec" onClick={agregarPiezas}>Agregar las {piezas.length} piezas terminadas de la obra</button></p>}
       <table>
-        <thead><tr><th>Marca / código</th><th>Descripción</th><th>Cantidad</th><th>Unidad</th><th>Kg</th><th></th></tr></thead>
+        <thead><tr><th>Material de stock</th><th>Marca / código</th><th>Descripción</th><th>Cantidad</th><th>Unidad</th><th>Kg</th><th></th></tr></thead>
         <tbody>
           {items.map((i, k) => (
             <tr key={k}>
+              <td><select value={i.material_id ?? ''} onChange={(e) => setI(k, 'material_id', e.target.value)}><option value="">— pieza u otro —</option>{mats.map((m) => <option key={m.id} value={m.id}>{m.codigo} (hay {Number(hay(m.id)).toLocaleString('es-AR')})</option>)}</select></td>
               <td><input value={i.marca} onChange={(e) => setI(k, 'marca', e.target.value)} /></td>
               <td><input value={i.descripcion} onChange={(e) => setI(k, 'descripcion', e.target.value)} /></td>
               <td><input className="corto" type="number" step="0.01" value={i.cantidad} onChange={(e) => setI(k, 'cantidad', e.target.value)} /></td>
@@ -88,6 +104,7 @@ export default function RemitoForm() {
         </tbody>
       </table>
       <button type="button" className="sec" onClick={() => setItems([...items, { marca: '', descripcion: '', cantidad: 1, unidad: 'u', kg: 0 }])}>Agregar ítem</button>
+      <p className="muted nota">Si el ítem es material de stock, sale del depósito de origen y entra al depósito de la obra (y se imputa a la obra). Si la marca es el código de una pieza terminada, la pieza pasa a despachada.</p>
       {err && <div className="error">{err}</div>}
       <div className="barra-acciones"><button type="submit" disabled={!r.obra_id}>Emitir remito</button> <button type="button" className="link" onClick={() => nav('/remitos')}>Cancelar</button></div>
     </form>

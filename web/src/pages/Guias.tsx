@@ -89,10 +89,8 @@ function NuevaGuia({ obras, vehiculos, onListo }: { obras: any[]; vehiculos: any
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const { flete_contratado } = g
-      const datos = { ...g, vehiculo_id: flete_contratado ? null : g.vehiculo_id, costo_flete_factura: flete_contratado ? g.costo_flete_factura : null }
-      const nueva: any = ok(await sb.from('guias').insert(datos).select().single())
-      if (sel.length) ok(await sb.from('guia_remitos').insert(sel.map((remito_id) => ({ guia_id: nueva.id, remito_id }))))
+      if (!sel.length) return setErr('Elegí al menos un remito que viaja: la guía documenta la carga.')
+      ok(await sb.rpc('registrar_guia', { p: { ...g, remitos: sel } }))
       onListo()
     } catch (e) { setErr((e as Error).message) }
   }

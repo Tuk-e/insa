@@ -134,9 +134,8 @@ function DetalleOC({ oc, items, deps, onAnular, onRecibido }: { oc: any; items: 
     if (!lineas.length) return setErr('Indicá qué cantidades llegaron.')
     try {
       const ruta = foto ? await subirFoto(foto, 'recepciones') : null
-      const r: any = ok(await sb.from('recepciones').insert({ oc_id: oc.id, fecha: f.fecha, deposito_id: f.deposito_id ? Number(f.deposito_id) : null, remito_proveedor: f.remito_proveedor || null, observaciones: f.observaciones || null, foto: ruta }).select().single())
-      const res = await sb.from('recepcion_items').insert(lineas.map((i) => ({ recepcion_id: r.id, oc_item_id: i.id, cantidad: Number(cant[i.id]) })))
-      if (res.error) { await sb.from('recepciones').delete().eq('id', r.id); ok(res) }
+      ok(await sb.rpc('recibir_oc', { p: { oc_id: oc.id, fecha: f.fecha, deposito_id: f.deposito_id ? Number(f.deposito_id) : null, remito_proveedor: f.remito_proveedor || null, observaciones: f.observaciones || null, foto: ruta,
+        items: lineas.map((i) => ({ oc_item_id: i.id, cantidad: Number(cant[i.id]) })) } }))
       onRecibido(`Recepción de la OC N° ${oc.numero} registrada.`)
     } catch (er) { setErr((er as Error).message) }
   }
@@ -207,13 +206,12 @@ function NuevaOC({ data, onListo }: { data: any; onListo: (numero: number) => vo
     if (!validas.length) return setErr('Cargá al menos un ítem con cantidad.')
     if (!f.obra_id && validas.some((l) => !l.material_id)) return setErr('Un ítem que no es material de stock (servicio, alquiler) necesita que la OC esté imputada a una obra.')
     try {
-      const oc: any = ok(await sb.from('ordenes_compra').insert({
+      const numero = ok(await sb.rpc('crear_oc', { p: {
         fecha: f.fecha, proveedor_id: Number(f.proveedor_id), obra_id: f.obra_id ? Number(f.obra_id) : null, deposito_id: f.deposito_id ? Number(f.deposito_id) : null,
         moneda: f.moneda, tc: f.moneda === 'USD' && f.tc ? Number(f.tc) : null, fecha_entrega: f.fecha_entrega, condicion_pago: f.condicion_pago ?? prov?.condicion_pago ?? null, observaciones: f.observaciones,
-      }).select().single())
-      const res = await sb.from('oc_items').insert(validas.map((l) => ({ oc_id: oc.id, material_id: l.material_id ? Number(l.material_id) : null, descripcion: l.descripcion, cantidad: Number(l.cantidad), unidad: l.unidad, precio_unitario: Number(l.precio_unitario || 0), rubro: l.rubro })))
-      if (res.error) { await sb.from('ordenes_compra').delete().eq('id', oc.id); ok(res) }
-      onListo(oc.numero)
+        items: validas.map((l) => ({ material_id: l.material_id ? Number(l.material_id) : null, descripcion: l.descripcion, cantidad: Number(l.cantidad), unidad: l.unidad, precio_unitario: Number(l.precio_unitario || 0), rubro: l.rubro })),
+      } })) as number
+      onListo(numero)
     } catch (er) { setErr((er as Error).message) }
   }
   return (

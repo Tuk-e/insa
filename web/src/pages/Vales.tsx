@@ -40,7 +40,7 @@ export default function Vales() {
 function NuevoVale({ onListo }: { onListo: () => void }) {
   const { data } = useCarga(async () => {
     const [ords, mats, stock, param] = await Promise.all([
-      sb.from('ordenes').select('id,numero,descripcion,obra_id,estado,obras(codigo)').not('estado', 'in', '(terminado,entregado_montaje)').order('numero').then(ok),
+      sb.from('ordenes').select('id,numero,descripcion,obra_id,estado,obras(codigo)').in('estado', ['aprobado', 'programado', 'en_fabricacion', 'en_control']).order('numero').then(ok),
       sb.from('materiales').select('*').eq('activo', true).order('codigo').then(ok),
       sb.from('v_stock').select('*').eq('tipo_deposito', 'planta').then(ok),
       sb.from('parametros').select('valor').eq('clave', 'costo_hora_taller').maybeSingle().then(ok),
@@ -87,14 +87,12 @@ function NuevoVale({ onListo }: { onListo: () => void }) {
     e.preventDefault()
     setErr(null)
     try {
-      const orden = data.ords.find((x) => String(x.id) === String(v.orden_id))
-      const vale: any = ok(await sb.from('vales_produccion').insert({ fecha: v.fecha, orden_id: Number(v.orden_id), responsable: v.responsable || null, horas_taller: Number(v.horas_taller || 0), costo_hora_taller: Number(costoHora), observaciones: v.observaciones || null }).select().single())
-      if (lin.length) ok(await sb.from('vale_materiales').insert(lin.map((l) => ({ vale_id: vale.id, material_id: l.material_id ? Number(l.material_id) : null, descripcion: l.descripcion, cantidad: Number(l.cantidad), unidad: l.unidad, kg: Number(l.kg || 0), costo_unitario: Number(l.costo_unitario || 0), es_acero: l.es_acero }))))
-      for (const [id, kg] of Object.entries(sel)) {
-        const p = piezas.find((x) => x.id === Number(id))
-        ok(await sb.from('piezas').update({ estado: 'terminada', vale_id: vale.id, orden_id: orden.id, kg_reales: kg ? Number(kg) : p.kg_teoricos }).eq('id', Number(id)))
-      }
-      if (orden.estado !== 'en_fabricacion' && orden.estado !== 'en_control') ok(await sb.from('ordenes').update({ estado: 'en_fabricacion' }).eq('id', orden.id))
+      // La base valida la orden, el stock y las piezas, y graba todo junto
+      ok(await sb.rpc('registrar_vale', { p: {
+        fecha: v.fecha, orden_id: Number(v.orden_id), responsable: v.responsable || null, horas_taller: Number(v.horas_taller || 0), costo_hora_taller: Number(costoHora), observaciones: v.observaciones || null,
+        materiales: lin.map((l) => ({ material_id: l.material_id ? Number(l.material_id) : null, descripcion: l.descripcion, cantidad: Number(l.cantidad), unidad: l.unidad, kg: Number(l.kg || 0), costo_unitario: Number(l.costo_unitario || 0), es_acero: l.es_acero })),
+        piezas: Object.entries(sel).map(([id, kg]) => ({ id: Number(id), kg_reales: kg ? Number(kg) : null })),
+      } }))
       onListo()
     } catch (er) {
       setErr((er as Error).message)
@@ -123,7 +121,7 @@ function NuevoVale({ onListo }: { onListo: () => void }) {
               <td><input className="corto" type="number" step="0.001" value={l.cantidad} onChange={(e) => setL(i, 'cantidad', e.target.value)} /></td>
               <td><input className="corto" value={l.unidad} onChange={(e) => setL(i, 'unidad', e.target.value)} /></td>
               <td><input className="corto" type="number" value={l.kg} onChange={(e) => setL(i, 'kg', e.target.value)} /></td>
-              <td><input className="medio" type="number" step="0.01" value={l.costo_unitario} onChange={(e) => setL(i, 'costo_unitario', e.target.value)} /></td>
+              <td><input className="medio" type="number" step="0.01" value={l.costo_unitario} disabled={!!l.material_id} title={l.material_id ? 'Material de stock: se valúa al costo promedio' : ''} onChange={(e) => setL(i, 'costo_unitario', e.target.value)} /></td>
               <td><input type="checkbox" checked={l.es_acero} onChange={(e) => setL(i, 'es_acero', e.target.checked)} /></td>
               <td><button type="button" className="link" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>Quitar</button></td>
             </tr>

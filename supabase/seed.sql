@@ -190,10 +190,10 @@ from insa.obras o join (values
 ) m(num, cod, descr, area, estado, kg, fecha, motivo) on m.cod = o.codigo;
 
 -- Depósitos
+-- (el depósito de cada obra se crea solo al dar de alta la obra)
 insert into insa.depositos (nombre, tipo, obra_id)
 select 'Planta Gualeguaychú', 'planta'::insa.tipo_deposito, null::bigint
-union all select 'Depósito central', 'central', null
-union all select 'Obra ' || nombre, 'obra', id from insa.obras;
+union all select 'Depósito central', 'central', null;
 
 -- Vehículos propios con costo estándar (FICTICIO: cargar los valores reales cada mes)
 insert into insa.vehiculos (patente, descripcion, capacidad_kg, costo_fijo_mensual, km_mensuales, consumo_l_100km, precio_combustible) values
@@ -410,7 +410,8 @@ begin
   returning id into oc;
   insert into insa.oc_items (oc_id, material_id, descripcion, cantidad, unidad, precio_unitario) values
     (oc, (select id from insa.materiales where codigo = 'BUL-M20'), 'Bulón A325 M20×60 con tuerca y arandela', 600, 'u', 2950);
-  update insa.ordenes_compra set estado = 'enviada', aprobada_en = '2026-12-10' where id = oc;
+  update insa.ordenes_compra set estado = 'aprobada', aprobada_en = '2026-12-10' where id = oc;
+  update insa.ordenes_compra set estado = 'enviada' where id = oc;
 
   -- OC 3: alquiler de manipulador para Berisso (servicio en USD: va a costo de obra al recibir)
   insert into insa.ordenes_compra (fecha, proveedor_id, obra_id, moneda, tc, fecha_entrega, condicion_pago, observaciones)

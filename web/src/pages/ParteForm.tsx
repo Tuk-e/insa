@@ -65,19 +65,12 @@ export default function ParteForm() {
     e.preventDefault()
     setErr(null)
     try {
-      const datos = { obra_id: parte.obra_id, fecha: parte.fecha, clima: parte.clima, tareas: parte.tareas, kg_montados: Number(parte.kg_montados) || 0, novedades: parte.novedades }
-      let parteId = parte.id
-      if (parteId) {
-        ok(await sb.from('partes').update(datos).eq('id', parteId))
-        ok(await sb.from('parte_lineas').delete().eq('parte_id', parteId))
-        ok(await sb.from('parte_perdidas').delete().eq('parte_id', parteId))
-      } else {
-        parteId = (ok(await sb.from('partes').insert(datos).select().single()) as any).id
-      }
-      const ls = lineas.filter((l) => l.presente).map((l) => ({ parte_id: parteId, empleado_id: l.empleado_id, horas_normales: Number(l.horas_normales), horas_extra: Number(l.horas_extra), tarea: l.tarea || null }))
-      if (ls.length) ok(await sb.from('parte_lineas').insert(ls))
-      const ps = perdidas.filter((p) => Number(p.horas_hombre) > 0).map((p) => ({ parte_id: parteId, causa: p.causa, responsable: p.responsable, horas_hombre: Number(p.horas_hombre), descripcion: p.descripcion || null }))
-      if (ps.length) ok(await sb.from('parte_perdidas').insert(ps))
+      // Se graba todo junto en la base: si una regla falla, no queda el parte a medias
+      ok(await sb.rpc('guardar_parte', { p: {
+        id: parte.id ?? null, obra_id: parte.obra_id, fecha: parte.fecha, clima: parte.clima, tareas: parte.tareas, kg_montados: Number(parte.kg_montados) || 0, novedades: parte.novedades,
+        lineas: lineas.filter((l) => l.presente).map((l) => ({ empleado_id: l.empleado_id, horas_normales: Number(l.horas_normales), horas_extra: Number(l.horas_extra), tarea: l.tarea || null })),
+        perdidas: perdidas.filter((p) => Number(p.horas_hombre) > 0).map((p) => ({ causa: p.causa, responsable: p.responsable, horas_hombre: Number(p.horas_hombre), descripcion: p.descripcion || null })),
+      } }))
       nav('/partes')
     } catch (e) {
       setErr((e as Error).message)
