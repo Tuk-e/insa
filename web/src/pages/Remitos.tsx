@@ -6,7 +6,15 @@ import { fecha, n0 } from '../lib/format'
 import { Cargando, Estado, Seccion } from '../components/ui'
 
 export default function Remitos() {
-  const { data, error, recargar } = useCarga(async () => ok(await sb.from('v_remitos').select('*').order('numero', { ascending: false })) as any[])
+  const { data, error, recargar } = useCarga(async () => {
+    const [rs, dest] = await Promise.all([
+      sb.from('v_remitos').select('*').order('numero', { ascending: false }).then(ok),
+      sb.from('remitos').select('id,destinatario').then(ok),
+    ])
+    // destinatario no está en la vista: se completa desde la tabla
+    const d = Object.fromEntries((dest as any[]).map((x) => [x.id, x.destinatario]))
+    return (rs as any[]).map((r) => ({ ...r, destinatario: d[r.id] }))
+  })
   if (!data) return <Cargando error={error} />
 
   const cargarDato = async (r: any, campo: 'nro_remito_legal' | 'nro_cot') => {

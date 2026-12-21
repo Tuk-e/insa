@@ -165,6 +165,7 @@ export default function ParteForm() {
       {err && <div className="error">{err}</div>}
       <div className="barra-acciones">
         {!soloLectura && <button type="submit" disabled={!parte.obra_id}>Guardar parte</button>}
+        {id && <button type="button" className="sec" onClick={() => nav(`/partes/${id}/imprimir`)}>PDF para firmar</button>}
         {parte.id && parte.estado === 'borrador' && (
           <button type="button" className="sec" onClick={cerrar} disabled={parte.cargado_por === perfil?.id} title={parte.cargado_por === perfil?.id ? 'Lo cierra otra persona, no quien lo cargó' : ''}>
             Cerrar y aprobar parte

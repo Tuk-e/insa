@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import { ars, et, fecha, hoy, n0, n2 } from '../lib/format'
@@ -9,16 +10,17 @@ const LINEA: Linea = { material_id: '', descripcion: '', cantidad: '', unidad: '
 
 export default function Vales() {
   const [nuevo, setNuevo] = useState(false)
-  const { data, error, recargar } = useCarga(async () => ok(await sb.from('v_vales').select('*').order('numero', { ascending: false })) as any[])
+  const nav = useNavigate()
+  const { data, error } = useCarga(async () => ok(await sb.from('v_vales').select('*').order('numero', { ascending: false })) as any[])
   if (!data) return <Cargando error={error} />
   return (
     <>
       <h1>Vales de producción</h1>
       <p className="muted">El vale registra lo que se hizo en planta contra una orden: el material que salió (descuenta el stock de planta), las horas de taller y las piezas que quedaron terminadas. Imputa acero y fabricación a la obra.</p>
       <Seccion titulo="Vales" acciones={<button onClick={() => setNuevo(!nuevo)}>{nuevo ? 'Cancelar' : 'Nuevo vale'}</button>}>
-        {nuevo && <NuevoVale onListo={() => { setNuevo(false); recargar() }} />}
+        {nuevo && <NuevoVale onListo={async (numero) => { setNuevo(false); const v: any = ok(await sb.from('vales_produccion').select('id').eq('numero', numero).single()); nav(`/vales/${v.id}/imprimir`) }} />}
         <table>
-          <thead><tr><th>N°</th><th>Fecha</th><th>Obra</th><th>Orden</th><th>Responsable</th><th className="num">Kg acero</th><th className="num">Horas</th><th className="num">Piezas</th><th className="num">Acero</th><th className="num">Mano de obra + consumibles</th></tr></thead>
+          <thead><tr><th>N°</th><th>Fecha</th><th>Obra</th><th>Orden</th><th>Responsable</th><th className="num">Kg acero</th><th className="num">Horas</th><th className="num">Piezas</th><th className="num">Acero</th><th className="num">Mano de obra + consumibles</th><th></th></tr></thead>
           <tbody>
             {data.map((v) => (
               <tr key={v.id} className={v.anulado ? 'ausente' : ''}>
@@ -27,6 +29,7 @@ export default function Vales() {
                 <td>{v.responsable ?? '—'}</td><td className="num">{n0(v.kg_acero)}</td><td className="num">{n0(v.horas_taller)}</td>
                 <td className="num">{v.piezas} <span className="muted small">({n0(v.kg_piezas)} kg)</span></td>
                 <td className="num">{ars(v.costo_acero)}</td><td className="num">{ars(Number(v.costo_mano_obra) + Number(v.costo_consumibles))}</td>
+                <td><Link to={`/vales/${v.id}/imprimir`}>PDF</Link></td>
               </tr>
             ))}
           </tbody>
@@ -37,7 +40,7 @@ export default function Vales() {
   )
 }
 
-function NuevoVale({ onListo }: { onListo: () => void }) {
+function NuevoVale({ onListo }: { onListo: (numero: number) => void }) {
   const { data } = useCarga(async () => {
     const [ords, mats, stock, param] = await Promise.all([
       sb.from('ordenes').select('id,numero,descripcion,obra_id,estado,obras(codigo)').in('estado', ['aprobado', 'programado', 'en_fabricacion', 'en_control']).order('numero').then(ok),
@@ -88,12 +91,12 @@ function NuevoVale({ onListo }: { onListo: () => void }) {
     setErr(null)
     try {
       // La base valida la orden, el stock y las piezas, y graba todo junto
-      ok(await sb.rpc('registrar_vale', { p: {
+      const numero = ok(await sb.rpc('registrar_vale', { p: {
         fecha: v.fecha, orden_id: Number(v.orden_id), responsable: v.responsable || null, horas_taller: Number(v.horas_taller || 0), costo_hora_taller: Number(costoHora), observaciones: v.observaciones || null,
         materiales: lin.map((l) => ({ material_id: l.material_id ? Number(l.material_id) : null, descripcion: l.descripcion, cantidad: Number(l.cantidad), unidad: l.unidad, kg: Number(l.kg || 0), costo_unitario: Number(l.costo_unitario || 0), es_acero: l.es_acero })),
         piezas: Object.entries(sel).map(([id, kg]) => ({ id: Number(id), kg_reales: kg ? Number(kg) : null })),
-      } }))
-      onListo()
+      } })) as number
+      onListo(numero as number)
     } catch (er) {
       setErr((er as Error).message)
     }

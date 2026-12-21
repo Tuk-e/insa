@@ -37,7 +37,7 @@ export default function Partes() {
         }
       >
         <table>
-          <thead><tr><th>Fecha</th><th>Obra</th><th className="num">Presentes</th><th className="num">HH</th><th className="num">HH perdidas</th><th className="num">Kg montados</th><th className="num">Costo MO</th><th>Cargado</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Obra</th><th className="num">Presentes</th><th className="num">HH</th><th className="num">HH perdidas</th><th className="num">Kg montados</th><th className="num">Costo MO</th><th>Cargado</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {data.partes.map((p) => {
               const tarde = new Date(data.cargado[p.parte_id]).getTime() > new Date(p.fecha + 'T12:00:00-03:00').getTime() + 86400000
@@ -52,6 +52,7 @@ export default function Partes() {
                   <td className="num">{ars(p.costo_mo)}</td>
                   <td className={tarde ? 'rojo small' : 'muted small'}>{fechaHora(data.cargado[p.parte_id])}{tarde && ' · tarde'}</td>
                   <td><Estado v={p.estado} /></td>
+                  <td><Link to={`/partes/${p.parte_id}/imprimir`}>PDF</Link></td>
                 </tr>
               )
             })}

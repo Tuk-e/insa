@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import { useAuth } from '../lib/auth'
@@ -11,6 +12,7 @@ const RUBROS_GASTO = ['Combustible', 'Comida', 'Alojamiento', 'Ferretería', 'Pe
 
 export default function Caja() {
   const { perfil } = useAuth()
+  const nav = useNavigate()
   const [cajaId, setCajaId] = useState<number | null>(null)
   const [form, setForm] = useState<'gasto' | 'entrega' | 'entrega-lider' | null>(null)
   const { data, error, recargar } = useCarga(async () => {
@@ -46,7 +48,7 @@ export default function Caja() {
       <div className="acciones" style={{ marginBottom: 12 }}>
         <button onClick={() => setForm(form === 'entrega' ? null : 'entrega')}>Entregar dinero</button>
       </div>
-      {form === 'entrega' && <FormEntrega cajas={data.cajas} empleados={data.empleados} obras={data.obras} onListo={(id) => { setForm(null); setCajaId(id); recargar() }} />}
+      {form === 'entrega' && <FormEntrega cajas={data.cajas} empleados={data.empleados} obras={data.obras} onListo={async (id) => { setForm(null); setCajaId(id); const ult: any = ok(await sb.from('caja_movimientos').select('id').eq('caja_id', id).order('id', { ascending: false }).limit(1).single()); nav(`/caja/${ult.id}/imprimir`) }} />}
       <table>
         <thead><tr><th>Líder de cuadrilla</th><th>Obra</th><th className="num">Fondo fijo</th><th className="num">Saldo</th><th className="num">Saldo proyectado</th><th className="num">Por aprobar</th><th className="num">A reponer</th></tr></thead>
         <tbody>
@@ -82,10 +84,10 @@ export default function Caja() {
             <Kpi label="Saldo en mano" valor={ars(caja.saldo)} sub={`proyectado ${ars(caja.saldo_proyectado)}`} />
             <Kpi label="A reponer" valor={ars(caja.a_reponer)} tono="azul" />
           </div>
-          {form === 'entrega-lider' && <FormEntrega key={caja.id} cajas={data.cajas} empleados={data.empleados} obras={data.obras} cajaSel={caja.id} onListo={(id) => { setForm(null); setCajaId(id); recargar() }} />}
+          {form === 'entrega-lider' && <FormEntrega key={caja.id} cajas={data.cajas} empleados={data.empleados} obras={data.obras} cajaSel={caja.id} onListo={async (id) => { setForm(null); setCajaId(id); const ult: any = ok(await sb.from('caja_movimientos').select('id').eq('caja_id', id).order('id', { ascending: false }).limit(1).single()); nav(`/caja/${ult.id}/imprimir`) }} />}
           {form === 'gasto' && <FormMov cajaId={caja.id} obras={data.obras} onListo={() => { setForm(null); recargar() }} />}
           <table>
-            <thead><tr><th>Fecha</th><th>Tipo</th><th>Obra</th><th>Rubro</th><th>Detalle</th><th>Comprobante</th><th className="num">Monto</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Tipo</th><th>Obra</th><th>Rubro</th><th>Detalle</th><th>Comprobante</th><th className="num">Monto</th><th>Estado</th><th></th><th></th></tr></thead>
             <tbody>
               {data.movs.map((m) => (
                 <tr key={m.id}>
@@ -97,6 +99,7 @@ export default function Caja() {
                   <td className="small">{m.comprobante ?? '—'} <LinkFoto ruta={m.foto} /></td>
                   <td className={`num ${m.tipo === 'entrega' ? 'verde' : ''}`}>{m.tipo === 'entrega' ? '+' : '−'} {ars(m.monto)}</td>
                   <td><Estado v={m.estado} /></td>
+                  <td><Link to={`/caja/${m.id}/imprimir`}>PDF</Link></td>
                   <td className="nowrap">
                     {m.estado === 'pendiente' && (m.cargado_por === perfil?.id ? <span className="muted small">lo aprueba otro</span> : (
                       <>

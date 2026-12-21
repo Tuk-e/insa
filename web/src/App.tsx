@@ -23,6 +23,7 @@ import Stock from './pages/Stock'
 import Equipos from './pages/Equipos'
 import Compras from './pages/Compras'
 import OCImprimir from './pages/OCImprimir'
+import { CajaImprimir, GuiaImprimir, ParteImprimir, RecepcionImprimir, StockImprimir, ValeImprimir } from './pages/Imprimir'
 
 // El menú agrupa por área; Stock reúne existencias, compras, entregas y transporte
 type Item = [string, string] | { grupo: string; items: [string, string][] }
@@ -114,6 +115,12 @@ export default function App() {
           <Route path="/equipos" element={<Equipos />} />
           <Route path="/compras" element={<Compras />} />
           <Route path="/compras/:id/imprimir" element={<OCImprimir />} />
+          <Route path="/partes/:id/imprimir" element={<ParteImprimir />} />
+          <Route path="/caja/:id/imprimir" element={<CajaImprimir />} />
+          <Route path="/vales/:id/imprimir" element={<ValeImprimir />} />
+          <Route path="/guias/:id/imprimir" element={<GuiaImprimir />} />
+          <Route path="/recepciones/:id/imprimir" element={<RecepcionImprimir />} />
+          <Route path="/stock/:id/imprimir" element={<StockImprimir />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

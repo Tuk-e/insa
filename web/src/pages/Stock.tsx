@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import StockNav from '../components/StockNav'
@@ -10,6 +11,7 @@ const ETQ: Record<string, string> = { chapa: 'Chapa / plancha', perfil: 'Perfil'
 
 export default function Stock() {
   const [dep, setDep] = useState<string>('')
+  const nav = useNavigate()
   const [form, setForm] = useState<'ingreso' | 'transferencia' | 'consumo' | 'material' | null>(null)
   const { data, error, recargar } = useCarga(async () => {
     const [stock, deps, mats, movs, obras] = await Promise.all([
@@ -59,7 +61,7 @@ export default function Stock() {
         }
       >
         {form === 'material' && <NuevoMaterial onListo={() => { setForm(null); recargar() }} />}
-        {form && form !== 'material' && <FormMovimiento tipo={form} deps={data.deps} mats={data.mats} obras={data.obras} onListo={() => { setForm(null); recargar() }} />}
+        {form && form !== 'material' && <FormMovimiento tipo={form} deps={data.deps} mats={data.mats} obras={data.obras} onListo={(id) => { setForm(null); nav(`/stock/${id}/imprimir`) }} />}
         <table>
           <thead><tr>{!dep && <th>Depósito</th>}<th>Código</th><th>Material</th><th>Calidad</th><th className="num">Cantidad</th><th className="num">Kg</th><th className="num">Costo prom.</th><th className="num">Valor</th></tr></thead>
           <tbody>
@@ -77,10 +79,10 @@ export default function Stock() {
 
       <Seccion titulo="Últimos movimientos">
         <table>
-          <thead><tr><th>Fecha</th><th>Tipo</th><th>Material</th><th className="num">Cantidad</th><th>Desde</th><th>Hacia</th><th>Referencia</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Tipo</th><th>Material</th><th className="num">Cantidad</th><th>Desde</th><th>Hacia</th><th>Referencia</th><th></th></tr></thead>
           <tbody>
             {data.movs.map((m) => (
-              <tr key={m.id}><td>{fecha(m.fecha)}</td><td>{ETQ[m.tipo]}</td><td>{m.materiales.codigo} · {m.materiales.descripcion}</td><td className="num">{n2(m.cantidad)} {m.materiales.unidad}</td><td>{m.origen?.nombre ?? '—'}</td><td>{m.destino?.nombre ?? (m.tipo === 'consumo' ? 'Consumido' : '—')}</td><td className="small">{m.referencia ?? '—'}</td></tr>
+              <tr key={m.id}><td>{fecha(m.fecha)}</td><td>{ETQ[m.tipo]}</td><td>{m.materiales.codigo} · {m.materiales.descripcion}</td><td className="num">{n2(m.cantidad)} {m.materiales.unidad}</td><td>{m.origen?.nombre ?? '—'}</td><td>{m.destino?.nombre ?? (m.tipo === 'consumo' ? 'Consumido' : '—')}</td><td className="small">{m.referencia ?? '—'}</td><td>{m.vale_id ? <Link to={`/vales/${m.vale_id}/imprimir`}>Vale</Link> : <Link to={`/stock/${m.id}/imprimir`}>PDF</Link>}</td></tr>
             ))}
           </tbody>
         </table>
@@ -90,7 +92,7 @@ export default function Stock() {
   )
 }
 
-function FormMovimiento({ tipo, deps, mats, obras, onListo }: { tipo: string; deps: any[]; mats: any[]; obras: any[]; onListo: () => void }) {
+function FormMovimiento({ tipo, deps, mats, obras, onListo }: { tipo: string; deps: any[]; mats: any[]; obras: any[]; onListo: (id: number) => void }) {
   const [f, setF] = useState<any>({ fecha: hoy() })
   const [err, setErr] = useState<string | null>(null)
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value || null })
@@ -98,12 +100,12 @@ function FormMovimiento({ tipo, deps, mats, obras, onListo }: { tipo: string; de
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      ok(await sb.from('stock_movimientos').insert({
+      const mov: any = ok(await sb.from('stock_movimientos').insert({
         tipo, fecha: f.fecha, material_id: Number(f.material_id), cantidad: Number(f.cantidad), referencia: f.referencia,
         origen_id: tipo === 'ingreso' ? null : Number(f.origen_id), destino_id: tipo === 'consumo' ? null : Number(f.destino_id),
         costo_unitario: tipo === 'ingreso' ? Number(f.costo_unitario) : null, obra_id: f.obra_id ? Number(f.obra_id) : null,
-      }))
-      onListo()
+      }).select('id').single())
+      onListo(mov.id)
     } catch (er) { setErr((er as Error).message) }
   }
   return (

@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import { useAuth } from '../lib/auth'
@@ -122,6 +122,8 @@ export default function Compras() {
 
 function DetalleOC({ oc, items, deps, onAnular, onRecibido }: { oc: any; items: any[]; deps: any[]; onAnular: () => void; onRecibido: (m: string) => void }) {
   const puedeRecibir = ABIERTAS.includes(oc.estado)
+  const nav = useNavigate()
+  const { data: recs } = useCarga(async () => ok(await sb.from('recepciones').select('id, fecha, remito_proveedor').eq('oc_id', oc.id).order('id')) as any[], [oc.id])
   const [cant, setCant] = useState<Record<number, string>>(Object.fromEntries(items.map((i) => [i.id, String(Number(i.pendiente))])))
   const [f, setF] = useState<any>({ fecha: hoy(), deposito_id: oc.deposito_id ?? '' })
   const [foto, setFoto] = useState<File | null>(null)
@@ -134,8 +136,9 @@ function DetalleOC({ oc, items, deps, onAnular, onRecibido }: { oc: any; items: 
     if (!lineas.length) return setErr('Indicá qué cantidades llegaron.')
     try {
       const ruta = foto ? await subirFoto(foto, 'recepciones') : null
-      ok(await sb.rpc('recibir_oc', { p: { oc_id: oc.id, fecha: f.fecha, deposito_id: f.deposito_id ? Number(f.deposito_id) : null, remito_proveedor: f.remito_proveedor || null, observaciones: f.observaciones || null, foto: ruta,
-        items: lineas.map((i) => ({ oc_item_id: i.id, cantidad: Number(cant[i.id]) })) } }))
+      const recId = ok(await sb.rpc('recibir_oc', { p: { oc_id: oc.id, fecha: f.fecha, deposito_id: f.deposito_id ? Number(f.deposito_id) : null, remito_proveedor: f.remito_proveedor || null, observaciones: f.observaciones || null, foto: ruta,
+        items: lineas.map((i) => ({ oc_item_id: i.id, cantidad: Number(cant[i.id]) })) } })) as number
+      nav(`/recepciones/${recId}/imprimir`)
       onRecibido(`Recepción de la OC N° ${oc.numero} registrada.`)
     } catch (er) { setErr((er as Error).message) }
   }
@@ -145,6 +148,7 @@ function DetalleOC({ oc, items, deps, onAnular, onRecibido }: { oc: any; items: 
         Moneda {oc.moneda}{oc.tc ? ` · TC pactado ${n2(oc.tc)}` : ''} · Condición: {oc.condicion_pago ?? '—'} · Cargó {oc.creada_por_nombre ?? '—'} · Aprobó {oc.aprobada_por_nombre ?? (oc.estado === 'borrador' ? 'pendiente' : '—')}
         {oc.observaciones && <> · {oc.observaciones}</>}
       </div>
+      {recs && recs.length > 0 && <div className="small">Recepciones: {recs.map((r) => <Link key={r.id} to={`/recepciones/${r.id}/imprimir`} style={{ marginRight: 10 }}>{fecha(r.fecha)} · {r.remito_proveedor} (PDF)</Link>)}</div>}
       <form onSubmit={recibir}>
         <table>
           <thead><tr><th>Ítem</th><th>Va a</th><th className="num">Pedido</th><th className="num">Precio unit.</th><th className="num">Recibido</th><th className="num">Pendiente</th>{puedeRecibir && <th className="num">Llega ahora</th>}</tr></thead>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { sb, ok } from '../lib/supabase'
 import { useCarga } from '../lib/hooks'
 import StockNav from '../components/StockNav'
@@ -10,7 +11,8 @@ export const costoKm = (v: any) => (v ? Number(v.costo_fijo_mensual) / Number(v.
 
 export default function Guias() {
   const [nueva, setNueva] = useState(false)
-  const { data, error, recargar } = useCarga(async () => {
+  const nav = useNavigate()
+  const { data, error } = useCarga(async () => {
     const [guias, obras, vehiculos] = await Promise.all([
       sb.from('v_guias').select('*').order('numero', { ascending: false }).then(ok),
       sb.from('obras').select('id,codigo,nombre,km_desde_planta').in('estado', ['adjudicada', 'en_curso']).order('codigo').then(ok),
@@ -41,9 +43,9 @@ export default function Guias() {
         ))}
       </div>
       <Seccion titulo="Viajes" acciones={<button onClick={() => setNueva(!nueva)}>{nueva ? 'Cancelar' : 'Nueva guía'}</button>}>
-        {nueva && <NuevaGuia obras={data.obras} vehiculos={data.vehiculos} onListo={() => { setNueva(false); recargar() }} />}
+        {nueva && <NuevaGuia obras={data.obras} vehiculos={data.vehiculos} onListo={async (numero) => { setNueva(false); const g: any = ok(await sb.from('guias').select('id').eq('numero', numero).single()); nav(`/guias/${g.id}/imprimir`) }} />}
         <table>
-          <thead><tr><th>N°</th><th>Fecha</th><th>Obra</th><th>Vehículo</th><th>Chofer / transportista</th><th className="num">Km i/v</th><th className="num">Kg</th><th className="num">Costo viaje</th><th className="num">$/t</th><th>Documentación</th></tr></thead>
+          <thead><tr><th>N°</th><th>Fecha</th><th>Obra</th><th>Vehículo</th><th>Chofer / transportista</th><th className="num">Km i/v</th><th className="num">Kg</th><th className="num">Costo viaje</th><th className="num">$/t</th><th>Documentación</th><th></th></tr></thead>
           <tbody>
             {data.guias.map((g) => (
               <tr key={g.id}>
@@ -57,6 +59,7 @@ export default function Guias() {
                 <td className="num">{ars(g.costo_viaje)}{!g.flete_contratado && <div className="muted small">{ars(g.costo_km)}/km</div>}</td>
                 <td className="num">{Number(g.kg_carga) ? ars((g.costo_viaje / g.kg_carga) * 1000) : '—'}</td>
                 <td>{g.falta_documentacion ? <span className="badge b-rojo">Falta remito legal o COT</span> : <span className="verde">Completa</span>}</td>
+                <td><Link to={`/guias/${g.id}/imprimir`}>PDF</Link></td>
               </tr>
             ))}
           </tbody>
@@ -67,7 +70,7 @@ export default function Guias() {
   )
 }
 
-function NuevaGuia({ obras, vehiculos, onListo }: { obras: any[]; vehiculos: any[]; onListo: () => void }) {
+function NuevaGuia({ obras, vehiculos, onListo }: { obras: any[]; vehiculos: any[]; onListo: (numero: number) => void }) {
   const [g, setG] = useState<any>({ fecha: hoy(), flete_contratado: false, dias_chofer: 1, costo_chofer_dia: 95000, peajes: 0, km_ida_vuelta: 0 })
   const [remitos, setRemitos] = useState<any[]>([])
   const [sel, setSel] = useState<number[]>([])
@@ -90,8 +93,8 @@ function NuevaGuia({ obras, vehiculos, onListo }: { obras: any[]; vehiculos: any
     e.preventDefault()
     try {
       if (!sel.length) return setErr('Elegí al menos un remito que viaja: la guía documenta la carga.')
-      ok(await sb.rpc('registrar_guia', { p: { ...g, remitos: sel } }))
-      onListo()
+      const numero = ok(await sb.rpc('registrar_guia', { p: { ...g, remitos: sel } })) as number
+      onListo(numero)
     } catch (e) { setErr((e as Error).message) }
   }
   return (
