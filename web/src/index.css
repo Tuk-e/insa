@@ -22,7 +22,11 @@ a { color: var(--azul-2); }
 .marca { padding: 0 20px 16px; display: flex; flex-direction: column; }
 .marca strong { font-size: 22px; letter-spacing: 2px; }
 .marca span { font-size: 12px; opacity: .8; }
-.menu nav { display: flex; flex-direction: column; flex: 1; overflow-y: auto; min-height: 0; }
+.menu nav { display: flex; flex-direction: column; flex: 1 0 auto; }
+.menu nav > *, .menu nav .grupo-menu > * { flex-shrink: 0; }
+/* Si la ventana es baja, se desplaza toda la barra, con un scroll discreto */
+.menu { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
+.menu::-webkit-scrollbar { width: 6px; } .menu::-webkit-scrollbar-thumb { background: rgba(255,255,255,.25); border-radius: 3px; } .menu::-webkit-scrollbar-track { background: transparent; }
 .menu nav .grupo-menu { display: flex; flex-direction: column; }
 .menu nav a { display: block; color: #dfe8f2; text-decoration: none; padding: 9px 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu nav a.active, .menu nav a:hover { background: rgba(255,255,255,.12); color: #fff; }
