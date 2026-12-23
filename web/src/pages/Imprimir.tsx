@@ -16,7 +16,7 @@ export function ParteImprimir() {
   const p = data
   const hh = p.parte_lineas.reduce((s: number, l: any) => s + Number(l.horas_normales) + Number(l.horas_extra), 0)
   return (
-    <Hoja titulo="PARTE DIARIO DE OBRA" numero={p.id} fechaDoc={p.fecha} leyenda={p.estado === 'cerrado' ? 'Cerrado' : 'Abierto: pendiente de cierre'}
+    <Hoja doc={{ tipo: 'parte', id: p.id }} titulo="PARTE DIARIO DE OBRA" numero={p.id} fechaDoc={p.fecha} leyenda={p.estado === 'cerrado' ? 'Cerrado' : 'Abierto: pendiente de cierre'}
       datos={[['Obra', obraTxt(p.obras)], ['Clima', p.clima], ['Tareas del día', p.tareas], ['Kg montados', n0(p.kg_montados)], ['Novedades', p.novedades]]}
       firmas={[{ rol: 'Líder de cuadrilla / supervisor que informa' }, { rol: 'Cargó', nombre: p.carga?.nombre }, { rol: 'Aprobó (cierre)', nombre: p.cierre?.nombre }]}>
       <table>
@@ -53,7 +53,7 @@ export function CajaImprimir() {
       ? [{ rol: 'Devolvió', nombre: persona.nombre }, { rol: 'Recibió (Administración)', nombre: m.carga?.nombre }]
       : [{ rol: 'Rindió', nombre: persona.nombre }, { rol: 'Cargó', nombre: m.carga?.nombre }, { rol: m.estado === 'rechazado' ? 'Rechazó' : 'Aprobó', nombre: m.revisa?.nombre }]
   return (
-    <Hoja titulo={titulo} numero={m.id} fechaDoc={m.fecha} leyenda={NO_FISCAL}
+    <Hoja doc={{ tipo: 'caja', id: m.id }} titulo={titulo} numero={m.id} fechaDoc={m.fecha} leyenda={NO_FISCAL}
       datos={[
         [m.tipo === 'entrega' ? 'Entregado a' : m.tipo === 'devolucion' ? 'Devuelve' : 'Rinde', `${persona.nombre} (legajo ${persona.legajo})`],
         ['Obra', m.obras ? obraTxt(m.obras) : 'Sin obra asignada'],
@@ -82,7 +82,7 @@ export function ValeImprimir() {
   if (!data) return <Cargando error={error} />
   const { v, mats, pzs } = data
   return (
-    <Hoja titulo="VALE DE PRODUCCIÓN" numero={v.numero} fechaDoc={v.fecha} leyenda={v.anulado ? 'ANULADO' : NO_FISCAL}
+    <Hoja doc={{ tipo: 'vale', id: v.id }} titulo="VALE DE PRODUCCIÓN" numero={v.numero} fechaDoc={v.fecha} leyenda={v.anulado ? 'ANULADO' : NO_FISCAL}
       datos={[['Obra', v.obra_codigo], ['Orden de trabajo', `${v.orden_numero} · ${v.orden_descripcion}`], ['Responsable', v.responsable], ['Horas de taller', n2(v.horas_taller)], ['Observaciones', v.observaciones]]}
       firmas={[{ rol: 'Entregó (depósito de planta)', nombre: data.carga?.nombre }, { rol: 'Retiró (taller)', nombre: v.responsable }, { rol: 'Autorizó' }]}>
       <h3>Material retirado</h3>
@@ -119,7 +119,7 @@ export function GuiaImprimir() {
   if (!data) return <Cargando error={error} />
   const { g, rems } = data
   return (
-    <Hoja titulo="GUÍA DE TRANSPORTE" numero={g.numero} fechaDoc={g.fecha} leyenda="Hoja de ruta interna · no reemplaza remito legal ni COT"
+    <Hoja doc={{ tipo: 'guia', id: g.id }} titulo="GUÍA DE TRANSPORTE" numero={g.numero} fechaDoc={g.fecha} leyenda="Hoja de ruta interna · no reemplaza remito legal ni COT"
       datos={[['Obra destino', `${g.obra_codigo} · ${g.obra_nombre}`], ['Origen', g.origen], ['Vehículo', g.flete_contratado ? 'Flete contratado' : `${g.patente} · ${g.vehiculo}`], ['Chofer / transportista', g.flete_contratado ? g.transportista : g.chofer], ['Km ida y vuelta', n0(g.km_ida_vuelta)], ['Carga', `${n0(g.kg_carga)} kg`], ['Observaciones', g.observaciones]]}
       firmas={[{ rol: 'Despachó (planta)' }, { rol: 'Chofer / transportista', nombre: g.flete_contratado ? g.transportista : g.chofer }, { rol: 'Recibió en obra', nota: 'Indicar faltantes o daños' }]}>
       <h3>Remitos que viajan</h3>
@@ -143,7 +143,7 @@ export function RecepcionImprimir() {
   const { r, oc } = data
   const plata = (v: number) => (oc.moneda === 'USD' ? usd(v) : ars(v))
   return (
-    <Hoja titulo="CONSTANCIA DE RECEPCIÓN" numero={r.id} fechaDoc={r.fecha} leyenda={NO_FISCAL}
+    <Hoja doc={{ tipo: 'recepcion', id: r.id }} titulo="CONSTANCIA DE RECEPCIÓN" numero={r.id} fechaDoc={r.fecha} leyenda={NO_FISCAL}
       datos={[['Proveedor', oc.proveedor], ['Orden de compra', `N° ${String(oc.numero).padStart(5, '0')} del ${fecha(oc.fecha)}`], ['Remito del proveedor', r.remito_proveedor], ['Ingresó a', r.depositos?.nombre ?? (oc.obra ? `Costo de obra ${oc.obra_codigo}` : '—')], ['Obra', oc.obra ? `${oc.obra_codigo} · ${oc.obra}` : 'Stock general'], ['Observaciones', r.observaciones]]}
       firmas={[{ rol: 'Recibió', nombre: r.recibe?.nombre }, { rol: 'Controló cantidades y estado' }]}>
       <table>
@@ -163,7 +163,7 @@ export function StockImprimir() {
   if (!data) return <Cargando error={error} />
   const m = data
   return (
-    <Hoja titulo={TIT_STOCK[m.tipo]} numero={m.id} fechaDoc={m.fecha} leyenda={NO_FISCAL}
+    <Hoja doc={{ tipo: 'stock', id: m.id }} titulo={TIT_STOCK[m.tipo]} numero={m.id} fechaDoc={m.fecha} leyenda={NO_FISCAL}
       datos={[['Desde', m.origen?.nombre], ['Hacia', m.destino?.nombre ?? (m.tipo === 'consumo' ? 'Consumido' : null)], ['Imputado a obra', m.obras ? obraTxt(m.obras) : null], ['Referencia', m.referencia]]}
       firmas={m.tipo === 'ingreso' ? [{ rol: 'Recibió en depósito', nombre: m.carga?.nombre }, { rol: 'Controló' }] : [{ rol: 'Entregó', nombre: m.carga?.nombre }, { rol: 'Recibió' }, { rol: 'Autorizó' }]}>
       <table>

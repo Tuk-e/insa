@@ -19,7 +19,7 @@ export default function RemitoImprimir() {
   const { r, items, obra } = data
   const kg = items.reduce((s: number, i: any) => s + Number(i.kg), 0)
   return (
-    <Hoja titulo="REMITO INTERNO / ENTREGA DE MERCADERÍA" numero={r.numero} fechaDoc={r.fecha}
+    <Hoja doc={{ tipo: 'remito', id: r.id }} titulo="REMITO INTERNO / ENTREGA DE MERCADERÍA" numero={r.numero} fechaDoc={r.fecha}
       leyenda="Documento interno · NO es el remito legal ni reemplaza el COT"
       aviso={r.estado === 'anulado' ? <div className="aviso a-error">ANULADO</div> : undefined}
       datos={[

@@ -169,3 +169,13 @@ tr.detalle > td { background: #f8fafc; }
 .monto-grande { font-size: 22px; font-weight: 700; margin: 18px 0; padding: 12px 16px; border: 1px solid var(--borde); border-radius: 6px; display: inline-block; }
 .hoja-pie { margin-top: 24px; text-align: right; }
 .hoja h3 { margin: 14px 0 6px; font-size: 14px; }
+
+/* Sello ORIGINAL / DUPLICADO: solo sale en la impresión */
+.solo-print { display: none; }
+.sello { width: fit-content; margin: 0 0 10px auto; padding: 6px 14px; border: 3px solid; border-radius: 6px; font-weight: 800; font-size: 18px; letter-spacing: 2px; text-align: center; transform: rotate(-2deg); }
+.sello-original { color: #1f6f3f; border-color: #1f6f3f; }
+.sello-duplicado { color: #b3261e; border-color: #b3261e; }
+.sello-nc { color: #8a5f00; border-color: #8a5f00; font-size: 14px; }
+.sello-sub { font-size: 10px; font-weight: 500; letter-spacing: 0; }
+.pregunta-impresion { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+@media print { .solo-print { display: block; } }

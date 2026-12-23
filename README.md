@@ -49,6 +49,7 @@ supabase/
   actualizacion_desde_v1.sql  para una base que ya tenía la primera versión (migraciones 1 a 3)
   actualizacion_compras.sql   para una base que ya tenía la versión con stock y equipos (migraciones 1 a 5)
   actualizacion_comprobantes.sql  para una base con migraciones 1 a 6: reglas de comprobantes, no recarga datos
+  actualizacion_impresiones.sql  para una base con migraciones 1 a 7: control de copias ORIGINAL / DUPLICADO, no recarga datos
   tests/             prueba en Postgres local con verificaciones de reglas
 web/                 React + Vite + supabase-js (SPA)
 ```

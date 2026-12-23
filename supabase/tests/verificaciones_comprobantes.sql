@@ -103,3 +103,22 @@ begin
   raise notice 'Verificación de comprobantes OK';
 end $$;
 reset role;
+
+-- Impresiones: la primera es ORIGINAL (1), la segunda DUPLICADO (2); se anula la propia dentro de 15 minutos y vuelve a 1
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$
+declare r bigint := (select max(id) from insa.remitos); c int;
+begin
+  c := insa.registrar_impresion('remito', r); if c <> 1 then raise exception 'primera impresión no es original: %', c; end if;
+  c := insa.registrar_impresion('remito', r); if c <> 2 then raise exception 'segunda impresión no es duplicado: %', c; end if;
+  perform insa.anular_impresion('remito', r);
+  c := insa.registrar_impresion('remito', r); if c <> 2 then raise exception 'tras anular la 2 debería volver a ser 2: %', c; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+do $$
+begin
+  perform pg_temp.debe_fallar('anula la impresión de otro', format($q$select insa.anular_impresion('remito', %s)$q$, (select max(id) from insa.remitos)), 'Solo quien imprimió');
+  raise notice 'Verificación de impresiones OK';
+end $$;
+reset role;

@@ -20,7 +20,7 @@ export default function OCImprimir() {
   const { oc, items, prov } = data
   const plata = (v: unknown) => (oc.moneda === 'USD' ? usd(v as number) : ars(v as number))
   return (
-    <Hoja titulo="ORDEN DE COMPRA" numero={String(oc.numero).padStart(5, '0')} fechaDoc={oc.fecha} leyenda={ESTADO_OC[oc.estado]}
+    <Hoja doc={{ tipo: 'oc', id: oc.id }} titulo="ORDEN DE COMPRA" numero={String(oc.numero).padStart(5, '0')} fechaDoc={oc.fecha} leyenda={ESTADO_OC[oc.estado]}
       aviso={oc.estado === 'borrador' ? <div className="aviso a-alerta">Borrador sin aprobar: no enviar al proveedor.</div> : oc.estado === 'anulada' ? <div className="aviso a-error">ANULADA</div> : undefined}
       datos={[
         ['Proveedor', `${prov.razon_social}${prov.cuit ? ` · CUIT ${prov.cuit}` : ''}`],
